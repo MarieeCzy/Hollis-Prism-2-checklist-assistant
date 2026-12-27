@@ -5,16 +5,14 @@
 @font-face { font-family: Lato; font-weight: 700; font-display: swap; src: url('@fontsource/lato/files/lato-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02AF, U+1E00-1EFF, U+20A0-20AB; }
 @font-face { font-family: Lato; font-weight: 700; font-display: swap; src: url('@fontsource/lato/files/lato-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212; }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --act: #eb000c; --act-fill: linear-gradient(#f0101b, #cf000a); --bar: rgb(50 54 57 / .88); --warn: #ffb400;
   --r: 18px; --blur: blur(8px) saturate(1.6); --shadow: 0 8px 28px rgb(20 24 28 / .12); --edge: inset 0 1px 0 rgb(255 255 255 / .35);
   --bg: #f3f4f6; --ink: #1d2022; --mute: #555252; --line: rgb(50 54 57 / .28); --soft: rgb(255 255 255 / .72);
   --field: rgb(255 255 255 / .9); --glow-a: rgb(235 0 12 / .16); --glow-b: rgb(50 54 57 / .26);
   --sel: #323639; --sel-ink: #fff; --ok: #0b6b3a; --warn-soft: #fff1cc;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #0b0c0d; --ink: #fff; --mute: #b9b9b9; --line: rgb(255 255 255 / .26); --soft: rgb(62 67 71 / .62); --field: rgb(0 0 0 / .5); --edge: inset 0 1px 0 rgb(255 255 255 / .14); --shadow: 0 8px 28px rgb(0 0 0 / .45); --glow-a: rgb(235 0 12 / .3); --glow-b: rgb(110 118 124 / .34); --sel: #aaa; --sel-ink: #000; --ok: #63d79a; --warn-soft: #3a2a00; }
-}
+:root[data-theme=dark] { color-scheme: dark; --bg: #0b0c0d; --ink: #fff; --mute: #b9b9b9; --line: rgb(255 255 255 / .26); --soft: rgb(62 67 71 / .62); --field: rgb(0 0 0 / .5); --edge: inset 0 1px 0 rgb(255 255 255 / .14); --shadow: 0 8px 28px rgb(0 0 0 / .45); --glow-a: rgb(235 0 12 / .3); --glow-b: rgb(110 118 124 / .34); --sel: #aaa; --sel-ink: #000; --ok: #63d79a; --warn-soft: #3a2a00; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 19px/1.4 Lato, system-ui, sans-serif; overscroll-behavior: none; }
@@ -71,7 +69,19 @@ select { font: inherit; min-height: 48px; min-width: 72px; padding: 0 10px; colo
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px; text-align: center; font-weight: 700;
 }
 .top button { min-height: 48px; padding: 6px; background: rgb(255 255 255 / .14); color: #fff; border-color: rgb(255 255 255 / .28); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2); }
-progress { appearance: none; width: calc(100% - 40px); height: 8px; margin: 12px 20px 0; border: 0; border-radius: 9px; overflow: hidden; background: var(--line); display: block; }
+.status { display: flex; align-items: center; gap: 10px; padding: 12px 20px 0; }
+.icon { width: 48px; min-height: 48px; padding: 0; flex: none; display: grid; place-items: center; }
+.home > header { display: flex; justify-content: space-between; align-items: center; }
+.home > header .icon { background: rgb(255 255 255 / .14); color: #fff; border-color: rgb(255 255 255 / .28); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2); }
+.switch {
+  -webkit-appearance: none; appearance: none; flex: none; width: 64px; height: 38px; margin: 0; border-radius: 19px;
+  background: var(--mute); position: relative; transition: background .15s;
+}
+.switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 30px; height: 30px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch:checked { background: var(--act); }
+.switch:checked::after { transform: translateX(26px); }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+progress { appearance: none; flex: 1; min-width: 0; height: 8px; border: 0; border-radius: 9px; overflow: hidden; background: var(--line); display: block; }
 progress::-webkit-progress-bar { background: none; }
 progress::-webkit-progress-value { background: var(--act); border-radius: 9px; }
 progress::-moz-progress-bar { background: var(--act); }
@@ -141,6 +151,6 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-transparency: reduce) {
   :root { --soft: #fff; --bar: #323639; --field: #fff; }
+  :root[data-theme=dark] { --soft: #323639; --field: #000; }
   body::before { background: var(--bg); }
 }
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) { :root { --soft: #323639; --field: #000; } }

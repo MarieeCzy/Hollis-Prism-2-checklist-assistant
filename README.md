@@ -10,7 +10,8 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
 - The last 20 checklists, stored on the device only. Deleting the home screen icon can delete them.
-- Works offline after the first load. The screen stays on during a checklist (Home Screen apps need iOS 18.4 or newer).
+- Dark colours by default, with a sun/moon button for light.
+- Works offline after the first load. The screen stays on while the app is open, with a switch to turn that off (Home Screen apps need iOS 18.4 or newer).
 
 ## Safety rules for changes
 

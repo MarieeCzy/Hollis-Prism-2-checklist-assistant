@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
 /** Ekran włączony, dopóki `on`. Zwraca, czy system faktycznie przyznał blokadę. */
 export function useWakeLock(on: boolean): boolean {
@@ -30,6 +30,12 @@ export function useWakeLock(on: boolean): boolean {
     };
   }, [on]);
   return held;
+}
+
+/** Domyślnie ciemny układ (tak samo w index.html, żeby nie było jasnego błysku przy starcie). */
+export function useTheme(choice: 'light' | 'dark' = 'dark') {
+  useLayoutEffect(() => { document.documentElement.dataset.theme = choice; }, [choice]);
+  return choice;
 }
 
 let audio: AudioContext | null = null;

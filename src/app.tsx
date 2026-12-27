@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   HEADER_FIELDS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
-import { beep, unlockSound, useOffline, useWakeLock } from './device';
+import { beep, unlockSound, useOffline, useTheme, useWakeLock } from './device';
 import { checkValue, clock, dateTime, duration, isoDate, limitText, time } from './numbers';
 import { PhotoReader } from './photo';
 import {
@@ -21,7 +21,10 @@ export function App() {
   const [view, setView] = useState<View>({ name: 'home' });
   const [away, setAway] = useState<number | null>(null);
   const inRun = view.name === 'run' || view.name === 'list';
-  const awake = useWakeLock(inRun);
+  const keepAwake = db.settings.keepAwake !== false;
+  const awake = useWakeLock(keepAwake);
+  const theme = useTheme(db.settings.theme);
+  const toggles = { theme, keepAwake, awake };
   const run = db.active;
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function App() {
   } else if (inRun && run) {
     screen = view.name === 'list'
       ? <Overview run={run} onClose={() => setView({ name: 'run' })} />
-      : <RunScreen run={run} awake={awake} away={away} clearAway={() => setAway(null)} onPause={pauseNow}
+      : <RunScreen run={run} toggles={toggles} away={away} clearAway={() => setAway(null)} onPause={pauseNow}
           onList={() => setView({ name: 'list' })} onFinished={(id) => { setAway(null); setView({ name: 'entry', id }); }} />;
   } else if (view.name === 'history') {
     screen = <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
@@ -65,7 +68,7 @@ export function App() {
     const entry = db.history.find((r) => r.id === view.id);
     screen = entry ? <Entry run={entry} onBack={() => setView({ name: 'history' })} /> : <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
   } else {
-    screen = <Home open={setView} />;
+    screen = <Home open={setView} toggles={toggles} />;
   }
   return <>
     {saveFailed && <p class="alert" role="alert">Nie udało się zapisać postępu na urządzeniu. Nie zamykaj aplikacji i zwolnij miejsce w pamięci.</p>}
@@ -73,9 +76,33 @@ export function App() {
   </>;
 }
 
+/* ---------- Przełączniki ---------- */
+
+interface Toggles { theme: 'light' | 'dark'; keepAwake: boolean; awake: boolean }
+
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const SUN = 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+const MOON = 'M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z';
+const PHONE = 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2';
+
+/** Ikona pokazuje układ, na który przełączy dotknięcie. */
+function ThemeButton({ theme }: Toggles) {
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return <button class="icon" aria-label={next === 'dark' ? 'Włącz ciemny układ' : 'Włącz jasny układ'}
+    onClick={() => update((d) => { d.settings.theme = next; })}><Icon d={next === 'dark' ? MOON : SUN} /></button>;
+}
+const setAwake = (on: boolean) => update((d) => { d.settings.keepAwake = on; });
+function AwakeButton({ keepAwake }: Toggles) {
+  return <button class="icon" aria-label="Nie wygaszaj ekranu" aria-pressed={keepAwake} onClick={() => setAwake(!keepAwake)}>
+    <Icon d={keepAwake ? PHONE : `${PHONE}M3 3l18 18`} /></button>;
+}
+/** Tylko wtedy, gdy blokada jest włączona, a system jej nie przyznał. */
+const AwakeWarning = ({ keepAwake, awake }: Toggles) => keepAwake && !awake
+  ? <p class="wake">System nie zablokował wygaszania. Ustaw w iPhonie: Ustawienia, Ekran i jasność, Autoblokada, Nigdy.</p> : null;
+
 /* ---------- Ekran główny ---------- */
 
-function Home({ open }: { open: (v: View) => void }) {
+function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) {
   const run = db.active;
   const [asking, setAsking] = useState(false);
   const { offline, update: hasUpdate, applyUpdate } = useOffline();
@@ -86,8 +113,9 @@ function Home({ open }: { open: (v: View) => void }) {
   };
   return <main class="page home">
     <header>
-      <h1>Prism 2</h1>
-      <p class="sub">Lista kontrolna, poziom 2</p>
+      <div><h1>Prism 2</h1>
+        <p class="sub">Lista kontrolna, poziom 2</p></div>
+      <ThemeButton {...toggles} />
     </header>
     {run && <section class="panel">
       <h2>Wstrzymana lista</h2>
@@ -107,6 +135,10 @@ function Home({ open }: { open: (v: View) => void }) {
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
     </label>
+    <label class="row">Nie wygaszaj ekranu
+      <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
+    </label>
+    <AwakeWarning {...toggles} />
     {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
     <footer>
       <p>{{ checking: 'Przygotowuję tryb offline…', ready: 'Działa offline.', unavailable: 'Tryb offline jest tu niedostępny.' }[offline]}</p>
@@ -133,8 +165,8 @@ function Resume({ run, onBack, onGo }: { run: Run; onBack: () => void; onGo: (to
 
 /* ---------- Karty listy ---------- */
 
-function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }: {
-  run: Run; awake: boolean; away: number | null; clearAway: () => void;
+function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished }: {
+  run: Run; toggles: Toggles; away: number | null; clearAway: () => void;
   onPause: () => void; onList: () => void; onFinished: (id: string) => void;
 }) {
   const ids = toConfirm(run);
@@ -150,7 +182,11 @@ function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }:
       <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : posName(run.pos)}</span>
       <button onClick={onList}>Lista</button>
     </nav>
-    <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
+    <div class="status">
+      <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
+      <AwakeButton {...toggles} />
+      <ThemeButton {...toggles} />
+    </div>
     {away != null && <p class="alert">Aplikacja była w tle przez {duration(away)}. Lista nie podaje, co powtórzyć po przerwie. <button onClick={clearAway}>OK</button></p>}
     <main class="card" tabIndex={-1} ref={heading} key={run.pos}>
       {run.pos === 'header' ? <HeaderCard run={run} />
@@ -158,7 +194,7 @@ function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }:
         : run.pos === SECURE ? <><p class="step">{SOURCE.laterIf}</p><h1>{SOURCE.laterDo}</h1></>
         : run.pos === 'summary' ? <Summary run={run} onPause={onPause} onFinished={onFinished} />
         : entry && <PointCard run={run} />}
-      {!awake && <p class="wake">Ekran może zgasnąć. Ustaw w iPhonie: Ustawienia, Ekran i jasność, Autoblokada, Nigdy.</p>}
+      <AwakeWarning {...toggles} />
     </main>
     <Actions run={run} go={go} />
   </div>;
