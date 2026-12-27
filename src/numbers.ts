@@ -36,6 +36,13 @@ export function duration(ms: number): string {
   if (m) return `${m} min ${s % 60} s`;
   return `${s} s`;
 }
+/** Minuty jako „4 h 30 min”. */
+export const hm = (min: number) => [min >= 60 && `${Math.floor(min / 60)} h`, (min % 60 || min < 60) && `${min % 60} min`].filter(Boolean).join(' ');
+/** Wartość z jednostką do pokazania. Czas jest zapisany w minutach. */
+export function showValue(f: Field, v: string): string {
+  const n = parseNum(v);
+  return f.unit === 'min' && n != null ? hm(n) : `${v} ${f.unit}`;
+}
 const two = (n: number) => String(n).padStart(2, '0');
 export const time = (t: number) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 export const isoDate = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
