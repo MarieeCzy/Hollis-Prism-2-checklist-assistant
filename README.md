@@ -10,6 +10,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
 - Settings (gear icon): the diver's own maximum scrubber time, asked for on first launch and used in every checklist. The app never suggests a value.
+- Picker wheels click quietly while turning and vibrate where the system allows it. Choosing a new scrubber sets its used time to 0 and greys the field out.
 - The last 20 checklists, stored on the device only. Swipe an entry left to delete it. Deleting the home screen icon can delete them.
 - Dark colours by default, with a sun/moon button for light.
 - Every checklist card fits an iPhone screen without scrolling (checked at SE, mini and standard sizes with three sensors). Warnings and notes can add some scrolling on the smallest ones.

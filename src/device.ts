@@ -39,9 +39,20 @@ export function useTheme(choice: 'light' | 'dark' = 'dark') {
 }
 
 let audio: AudioContext | null = null;
-/** Wywołać w geście użytkownika, inaczej iOS nie odtworzy późniejszego sygnału. */
-export function unlockSound() {
-  try { audio ??= new AudioContext(); void audio.resume(); } catch { /* brak dźwięku */ }
+/** Przeglądarka pozwala na dźwięk dopiero po dotknięciu, a po przejściu w tło może go znów wstrzymać. */
+export function initSound() {
+  const wake = () => {
+    try {
+      if (!audio) {
+        // Nie przerywaj muzyki grającej w innej aplikacji.
+        const session = (navigator as { audioSession?: { type: string } }).audioSession;
+        if (session) session.type = 'ambient';
+        audio = new AudioContext();
+      }
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch { /* brak dźwięku */ }
+  };
+  for (const type of ['click', 'touchend']) document.addEventListener(type, wake, { capture: true, passive: true });
 }
 export function beep() {
   navigator.vibrate?.([200, 100, 200]);
@@ -54,12 +65,26 @@ export function beep() {
   }
 }
 
+let clicked = 0;
+/** Cichy klik rolki. Przy szybkim obrocie nie częściej niż co 25 ms. */
+function clickSound() {
+  if (audio?.state !== 'running' || audio.currentTime - clicked < 0.025) return;
+  const t = clicked = audio.currentTime;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = 1800;
+  g.gain.setValueAtTime(0.06, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + 0.02);
+}
+
 let haptic: HTMLLabelElement | null = null;
 /**
- * Krótkie drgnięcie rolki. Android ma do tego API. iPhone nie ma, ale do iOS 26.4 drga po
+ * Klik i krótkie drgnięcie rolki. Android ma do tego API. iPhone nie ma, ale do iOS 26.4 drga po
  * programowym przełączeniu natywnego przełącznika. Od iOS 26.5 Apple to zablokowało i nic się nie dzieje.
  */
 export function tick() {
+  clickSound();
   if ('vibrate' in navigator) { navigator.vibrate(8); return; }
   if (!haptic) {
     haptic = document.createElement('label');

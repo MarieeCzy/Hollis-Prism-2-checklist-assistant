@@ -4,7 +4,7 @@ import {
   POINTS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
 import { DoneButton, Mark, SwipeRow, TimeWheels, WheelField } from './controls';
-import { beep, unlockSound, useOffline, useTheme, useWakeLock } from './device';
+import { beep, useOffline, useTheme, useWakeLock } from './device';
 import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum, showValue, time } from './numbers';
 import { PhotoReader } from './photo';
 import {
@@ -308,7 +308,7 @@ function Timer({ run, point }: { run: Run; point: Point }) {
     if (running && reached && !beeped.current) { beeped.current = true; beep(); }
   }, [running, reached]);
   const start = () => {
-    unlockSound(); beeped.current = false;
+    beeped.current = false;
     const at = Date.now(); setNow(at);
     update((d) => startTimer(d.active!, point.id, at));
   };
@@ -376,10 +376,11 @@ function HeaderCard({ run }: { run: Run }) {
 
 function ScrubberTimes({ run }: { run: Run }) {
   const { total, used, left } = scrubber(run);
+  const fresh = run.header.scrubber === 'new' && used === 0;
   return <>
     <div class="grid two even">
       <div class="field">{SOURCE.total}<output class="value">{total == null ? 'brak' : hm(total)}</output></div>
-      <WheelField kind="time" label="Czas wykorzystany" value={used} onChange={(v) => update((d) => setValue(d.active!, 'scrubUsed', v == null ? null : String(v)))} />
+      <WheelField kind="time" label="Czas wykorzystany" value={used} disabled={fresh} onChange={(v) => update((d) => setValue(d.active!, 'scrubUsed', v == null ? null : String(v)))} />
     </div>
     {left != null && (left < 0
       ? <p class="warn">Czas wykorzystany przekracza Twój maksymalny o {hm(-left)}.</p>
