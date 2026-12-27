@@ -1,1 +1,36 @@
 # Prism 2 checklist
+
+Polish-language web app that walks a diver through the Hollis Prism 2 level 2 checklist, one point per screen.
+It shows the text of one manual page (p. 87). It does not replace the manual or training and does not judge whether a dive is safe.
+
+## What it does
+
+- 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. Any point can be skipped and revisited.
+- Optional stopwatches on 5B, 6D, 7C, 12B (printed minimum) and 14C (no printed time). They never block the next step. A short or unused one is listed in the summary.
+- Pause, or just close the app: progress is saved on the device after every change.
+- Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
+- The last 20 checklists, stored on the device only. Deleting the home screen icon can delete them.
+- Works offline after the first load. The screen stays on during a checklist (Home Screen apps need iOS 18.4 or newer).
+
+## Safety rules for changes
+
+- `src/checklist.ts` holds the source wording verbatim. Never fix, shorten or complete it from memory.
+- What the page leaves open goes in `gap` and is shown as "Nieokreślone w źródle". The app's own remarks go in `appNote`.
+- After any change to the wording, run `npm run verify-source -- path/to/checklist.pdf` (needs `pdftotext`). The PDF is not in the repository.
+
+## Choices made by the app, not by the page
+
+- Where each stopwatch sits, minutes for scrubber time, bar for pressure, three sensors by default (adjustable).
+- Being in the background for 60 seconds or more counts as a pause.
+- Changing the dive decision clears confirmations in the newly chosen branch.
+
+## Development
+
+Node 22 or newer.
+
+    npm ci
+    npm run dev
+    npm test
+    npm run build    # static site in dist/, works under any subpath
+
+`.github/workflows/pages.yml` deploys to GitHub Pages. It runs only when started by hand, and only after Pages is turned on in the repository settings.
