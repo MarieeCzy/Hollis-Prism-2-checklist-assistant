@@ -144,6 +144,21 @@ export function stopTimer(run: Run, id: string, now: number, interrupted = false
   if (interrupted) t.interrupted = true;
 }
 
+/** Czego brakuje stoperowi do drukowanego minimum; null, gdy niczego albo gdy minimum nie ma. */
+export function timerGap(run: Run, id: string, now: number): { state: 'none' | 'running' | 'short'; elapsed: number; min: number } | null {
+  const sec = POINT_BY_ID.get(id)?.point.timer?.min;
+  if (!sec) return null;
+  const t = run.timers[id], min = sec * 1000;
+  const elapsed = !t ? 0 : t.elapsed ?? Math.max(0, now - t.startedAt);
+  return elapsed >= min ? null : { state: !t ? 'none' : t.elapsed == null ? 'running' : 'short', elapsed, min };
+}
+
+/** Po krótszej przerwie „Wznów” wraca prosto do punktu. */
+export const SHORT_PAUSE_MS = 60_000;
+export function shortPause(run: Run, now: number): boolean {
+  const p = openPause(run);
+  return !!p && now >= p.from && now - p.from < SHORT_PAUSE_MS;
+}
 export const openPause = (run: Run) => run.pauses.find((p) => p.to == null);
 export function pause(run: Run, from: number) {
   if (openPause(run)) return;

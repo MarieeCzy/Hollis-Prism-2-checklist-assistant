@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
 import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
-import { OK, addPlace, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, withoutFinal, type Run } from '../src/run';
+import { OK, addPlace, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, withoutFinal, type Run } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -91,6 +91,19 @@ describe('przebieg', () => {
     for (const p of [' Zakrzówek ', 'Hel', 'hel', ' ', 'Łeba']) addPlace(db, p);
     expect(db.settings.places).toEqual(['Hel', 'Łeba', 'Zakrzówek']);
     removePlace(db, 'Łeba'); expect(db.settings.places).toEqual(['Hel', 'Zakrzówek']);
+  });
+  it('mówi, czego brakuje stoperowi', () => {
+    const r = fresh(); goTo(r, '6D', 0);
+    expect(timerGap(r, '6D', 0)?.state).toBe('none');
+    startTimer(r, '6D', 1000);
+    expect(timerGap(r, '6D', 11000)).toEqual({ state: 'running', elapsed: 10000, min: 60000 });
+    expect(timerGap(r, '6D', 61000)).toBeNull();
+    stopTimer(r, '6D', 13000); expect(timerGap(r, '6D', 99999)?.state).toBe('short');
+    expect(timerGap(r, '14C', 0)).toBeNull(); expect(timerGap(r, '1', 0)).toBeNull();
+  });
+  it('krótka przerwa to mniej niż minuta', () => {
+    const r = fresh(); expect(shortPause(r, 0)).toBe(false);
+    pause(r, 1000); expect(shortPause(r, 60000)).toBe(true); expect(shortPause(r, 61000)).toBe(false); expect(shortPause(r, 0)).toBe(false);
   });
   it('stoper nie blokuje przejścia, ale zapisuje krótszy czas', () => {
     const r = fresh(); goTo(r, '6D', 0); startTimer(r, '6D', 1000); confirm(r, 13000);

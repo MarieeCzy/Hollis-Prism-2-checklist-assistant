@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   POINTS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
@@ -11,7 +11,7 @@ import { PhotoReader } from './photo';
 import { findPlace } from './place';
 import {
   HISTORY_LIMIT, OK, addPlace, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, withoutFinal, type Run,
+  recordedValues, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, toConfirm, wasSkipped, withoutFinal, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update, resetAll } from './store';
 
@@ -49,10 +49,13 @@ export function App() {
   }, [inRun]);
 
   const key = view.name === 'run' ? `run:${run?.pos}` : view.name;
-  useEffect(() => { scrollTo(0, 0); }, [key]);
+  // Lista sama przewija się do bieżącego punktu.
+  useEffect(() => { if (key !== 'list') scrollTo(0, 0); }, [key]);
 
   const home = () => setView({ name: 'home' });
   const pauseNow = () => { update((d) => d.active && pause(d.active, Date.now())); setAway(null); home(); };
+
+  const goOn = (to: 'run' | 'list') => { update((d) => resume(d.active!, Date.now())); setView({ name: to }); };
 
   let screen: ComponentChildren;
   if (!db.settings.scrubberMax) {
@@ -60,10 +63,7 @@ export function App() {
   } else if (view.name === 'settings') {
     screen = <Settings onBack={home} onReset={() => { resetAll(); home(); }} toggles={toggles} />;
   } else if (view.name === 'resume' && run) {
-    screen = <Resume run={run} onBack={home} onGo={(to) => {
-      update((d) => resume(d.active!, Date.now()));
-      setView({ name: to });
-    }} />;
+    screen = <Resume run={run} onBack={home} onGo={goOn} />;
   } else if (inRun && run) {
     screen = view.name === 'list'
       ? <Overview run={run} onClose={() => setView({ name: 'run' })} />
@@ -75,7 +75,7 @@ export function App() {
     const entry = db.history.find((r) => r.id === view.id);
     screen = entry ? <Entry run={entry} onBack={() => setView({ name: 'history' })} /> : <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
   } else {
-    screen = <Home open={setView} toggles={toggles} />;
+    screen = <Home open={setView} onResume={() => (shortPause(run!, Date.now()) ? goOn('run') : setView({ name: 'resume' }))} toggles={toggles} />;
   }
   return <>
     {saveFailed && <p class="alert" role="alert">Nie udało się zapisać postępu na urządzeniu. Nie zamykaj aplikacji i zwolnij miejsce w pamięci.</p>}
@@ -110,7 +110,7 @@ function AwakeButton({ keepAwake, awake }: Toggles) {
 }
 /* ---------- Ekran główny ---------- */
 
-function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) {
+function Home({ open, onResume, toggles }: { open: (v: View) => void; onResume: () => void; toggles: Toggles }) {
   const run = db.active;
   const [asking, setAsking] = useState(false);
   const { offline, update: hasUpdate, applyUpdate } = useOffline();
@@ -127,10 +127,10 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
       <div><h1>Hollis Prism 2</h1>
         <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
-    {run && <section class="panel">
+    {run && <section class="panel paused">
       <h2>Wstrzymana lista</h2>
       <p>{dateTime(run.startedAt)}<br />Ostatnie miejsce: <b>{posName(run.pos)}</b></p>
-      <button class="primary" onClick={() => open({ name: 'resume' })}>Wznów</button>
+      <button class="primary" onClick={onResume}>Wznów</button>
     </section>}
     {asking
       ? <section class="panel" role="alertdialog" aria-label="Nowa lista">
@@ -261,19 +261,35 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
       {run.pos === 'header' ? <HeaderCard run={run} />
         : run.pos === 'decision' ? <DecisionCard run={run} />
         : run.pos === SECURE ? <><p class="step">{SOURCE.laterIf}</p><h1>{SOURCE.laterDo}</h1></>
-        : run.pos === 'summary' ? <Summary run={run} onPause={onPause} onFinished={onFinished} />
+        : run.pos === 'summary' ? <Summary run={run} onPause={onPause} />
         : entry && <PointCard run={run} />}
       </main>
-    <Actions run={run} go={go} />
+    <Actions run={run} go={go} onFinished={onFinished} />
   </div>;
 }
 
-function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
+function Actions({ run, go, onFinished }: { run: Run; go: (by: 1 | -1) => void; onFinished: (id: string) => void }) {
   const [override, setOverride] = useState(false);
   useEffect(() => setOverride(false), [run.pos, JSON.stringify(run.values)]);
+  const gap = timerGap(run, run.pos, Date.now());
+  const [, redraw] = useState(0);
+  // Informacja o stoperze znika w chwili, gdy mija minimum.
+  useEffect(() => {
+    if (gap?.state !== 'running') return;
+    const t = setTimeout(() => redraw((n) => n + 1), gap.min - gap.elapsed + 50);
+    return () => clearTimeout(t);
+  });
   const back = run.pos !== 'header' && <button onClick={() => go(-1)}>Wstecz</button>;
   const isPoint = run.pos === SECURE || POINT_BY_ID.has(run.pos);
   if (run.pos === 'header') return <div class="actions"><button key="header" class="primary" onClick={() => go(1)}>Dalej</button></div>;
+  if (run.pos === 'summary') {
+    const whole = missing(run).length === 0;
+    return <div class="actions">
+      <DoneButton key="finish" class={whole ? '' : 'danger'} onDone={() => { const id = run.id; update((d) => finish(d, Date.now())); onFinished(id); }}>
+        {whole ? 'Zakończ i zapisz w historii' : 'Zakończ jako niepełną'}</DoneButton>
+      {back}
+    </div>;
+  }
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
   if (check) return <div class="actions">
@@ -282,11 +298,13 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
     <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
   </div>;
   const bad = outOfRange(run, run.pos);
+  const stop = blocker(run, run.pos) ?? undefined;
+  const note = gap && !stop && { none: 'bez stopera', running: 'stoper jeszcze odlicza', short: `stoper ${clock(gap.elapsed)} z ${clock(gap.min)}` }[gap.state];
   return <div class="actions">
     {bad && override && <p class="warn">Wpisana wartość jest poza zakresem z listy. Potwierdzić mimo to?</p>}
     {bad && !override
       ? <button key={`${run.pos}:warn`} class="primary danger" onClick={() => setOverride(true)}>Wykonane</button>
-      : <DoneButton key={`${run.pos}:done`} class={bad ? 'danger' : ''} blocked={blocker(run, run.pos) ?? undefined} onDone={() => update((d) => confirm(d.active!, Date.now()))}>{bad ? 'Potwierdź mimo to' : 'Wykonane'}</DoneButton>}
+      : <DoneButton key={`${run.pos}:done`} class={bad ? 'danger' : ''} blocked={stop} onDone={() => update((d) => confirm(d.active!, Date.now()))}>{bad ? 'Potwierdź mimo to' : 'Wykonane'}{note && <small>{note}</small>}</DoneButton>}
     <div class="pair">{back}<button onClick={() => go(1)}>Pomiń na razie</button></div>
   </div>;
 }
@@ -382,7 +400,7 @@ export function ValueInput({ field, value, disabled, onInput, onFocus }: { field
   const limits = limitText(field);
   return <label class={`field ${state}`}>{field.label}, {field.unit}
     <input type="text" inputMode="decimal" autoComplete="off" value={value} disabled={disabled} onFocus={onFocus} onInput={(e) => onInput(e.currentTarget.value)} />
-    {state === 'out' ? <small role="alert">Poza zakresem {limits}</small>
+    {state === 'out' ? <small role="alert">Poza {limits}</small>
       : state === 'invalid' ? <small role="alert">To nie jest liczba</small>
       : limits && <small>{limits}</small>}
   </label>;
@@ -463,7 +481,7 @@ function DecisionCard({ run }: { run: Run }) {
   </>;
 }
 
-function Summary({ run, onPause, onFinished }: { run: Run; onPause: () => void; onFinished: (id: string) => void }) {
+function Summary({ run, onPause }: { run: Run; onPause: () => void }) {
   const left = missing(run);
   const total = toConfirm(run).length;
   return <>
@@ -479,9 +497,6 @@ function Summary({ run, onPause, onFinished }: { run: Run; onPause: () => void; 
       <button onClick={onPause}>Wstrzymaj do czasu nurkowania</button>
       <button onClick={() => update((d) => decide(d.active!, 'now', Date.now()))}>Przejdź jednak do kroków 15–20</button>
     </>}
-    <button class={left.length ? '' : 'primary'} onClick={() => { const id = run.id; update((d) => finish(d, Date.now())); onFinished(id); }}>
-      {left.length ? 'Zakończ jako niepełną' : 'Zakończ i zapisz w historii'}
-    </button>
   </>;
 }
 
@@ -496,11 +511,9 @@ function issues(run: Run): string[] {
     if (c === 'invalid') out.push(`${where}, ${field.label}: „${run.values[field.key].v}” to nie jest liczba`);
   }
   for (const id of sequence(run)) {
-    const min = POINT_BY_ID.get(id)?.point.timer?.min;
-    if (!min || !run.checks[id]) continue;
-    const t = run.timers[id];
-    if (!t) out.push(`${posName(id)}: potwierdzono bez stopera`);
-    else if ((t.elapsed ?? 0) < min * 1000) out.push(`${posName(id)}: stoper zatrzymany po ${clock(t.elapsed ?? 0)} (minimum ${clock(min * 1000)})`);
+    const gap = run.checks[id] && timerGap(run, id, Date.now());
+    if (!gap) continue;
+    out.push(gap.state === 'none' ? `${posName(id)}: potwierdzono bez stopera` : `${posName(id)}: stoper zatrzymany po ${clock(gap.elapsed)} (minimum ${clock(gap.min)})`);
   }
   return out;
 }
@@ -511,6 +524,8 @@ function Issues({ run }: { run: Run }) {
 
 function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
   const seq = sequence(run);
+  const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); }, []);
   const go = (id: string) => { update((d) => goTo(d.active!, id, Date.now())); onClose(); };
   const Item = ({ id, text }: { id: string; text: ComponentChildren }) => <li>
     <button disabled={!seq.includes(id)} aria-current={run.pos === id ? 'step' : undefined} onClick={() => go(id)}>
@@ -522,8 +537,8 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
     ? <li key={s.n}><h2>{s.n}. {s.title}</h2><ul>{s.points.map((p) => <Item key={p.id} id={p.id} text={<><b>{p.letter}.</b> {chem(p.text)}</>} />)}</ul></li>
     : <Item key={s.n} id={s.points[0].id} text={<b>{s.n}. {s.title}</b>} />);
   return <div class="run">
-    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span></nav>
-    <main class="overview">
+    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty{skipped(run).length > 0 && <small>pominięte: {skipped(run).length}</small>}</span></nav>
+    <main class="overview" ref={list}>
       <OriginalButton class="original-link" />
       {skipped(run).length > 0 && <p class="warn">Pominięte punkty: {skipped(run).length}. Stuknij punkt, aby do niego wrócić.</p>}
       <ul>
@@ -550,6 +565,7 @@ function History({ onBack, open }: { onBack: () => void; open: (id: string) => v
     {db.history.length > 0 && <p class="note">Przesuń wpis w lewo, aby go usunąć.</p>}
     {db.history.map((r) => <SwipeRow key={r.id} icon={<Icon d={TRASH} />} deleteLabel={`Usuń wpis ${dateTime(r.startedAt)}`} onDelete={() => update((d) => removeEntry(d, r.id))}>
       <button class="entry" onClick={() => open(r.id)}>
+        {isComplete(r) && !issues(r).length ? <i class="tick" aria-hidden="true">✓</i> : <i class="mark" aria-hidden="true">!</i>}
         <b>{dateTime(r.startedAt)}{r.header.place && `, ${r.header.place}`}</b><span>{status(r)}{issues(r).length > 0 && `, uwagi: ${issues(r).length}`}</span>
       </button>
     </SwipeRow>)}
