@@ -127,7 +127,7 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
       <div><h1>Hollis Prism 2</h1>
         <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
-    {run && <section class="panel">
+    {run && <section class="panel paused">
       <h2>Wstrzymana lista</h2>
       <p>{dateTime(run.startedAt)}<br />Ostatnie miejsce: <b>{posName(run.pos)}</b></p>
       <button class="primary" onClick={() => open({ name: 'resume' })}>Wznów</button>

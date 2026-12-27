@@ -61,6 +61,8 @@ button[aria-pressed=true] { background: var(--sel); border-color: var(--sel); co
 #app > .alert { padding-top: calc(12px + env(safe-area-inset-top)); }
 .home footer { margin-top: auto; color: var(--mute); font-size: .88rem; display: grid; gap: 8px; }
 .panel { background: var(--soft); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--edge), var(--shadow); padding: 16px; display: grid; gap: 12px; }
+.paused { background: linear-gradient(160deg, #7d0610, #430408); border-color: rgb(255 90 98 / .55); color: #fff; }
+.paused .primary { background: #fff; color: #b00009; box-shadow: none; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 select { font: inherit; min-height: 48px; min-width: 72px; padding: 0 10px; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 14px; }
 .big { font-size: 1.3rem; }
