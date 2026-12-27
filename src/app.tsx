@@ -249,7 +249,7 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
 
   return <div class="run">
     <nav class="top">
-      <button class="home-link" onClick={onPause}>Strona<br />główna</button>
+      <button onClick={onPause}>Pauza</button>
       <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
       <AwakeButton {...toggles} />
       <ThemeButton {...toggles} />

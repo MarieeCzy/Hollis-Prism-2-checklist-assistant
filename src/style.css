@@ -169,7 +169,6 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .original > .top button { min-width: 48px; }
 .original > div { max-width: none; width: 100%; margin: 0; padding: 0 0 env(safe-area-inset-bottom); display: block; flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
 .original img { display: block; max-width: none; height: auto; background: #fff; }
-.top .home-link { font-size: .82rem; line-height: 1.1; }
 .sheet canvas { width: auto; max-width: 100%; max-height: 55dvh; margin: auto; touch-action: none; border-radius: var(--r); }
 .review { border-radius: var(--r); display: grid; grid-template-columns: 1fr 150px; gap: 12px; align-items: center; padding: 8px; border: 2px solid transparent; }
 .review.focus { border-color: var(--act); }
