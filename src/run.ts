@@ -1,5 +1,5 @@
 import { POINTS, POINT_BY_ID, SECURE, allFields } from './checklist';
-import { checkValue } from './numbers';
+import { checkValue, parseNum } from './numbers';
 
 export const HISTORY_LIMIT = 20;
 
@@ -20,6 +20,8 @@ export interface Run {
   header: { name: string; date: string; before?: 'yes' | 'no'; scrubber?: 'new' | 'used' };
   dive?: 'now' | 'later';
   checks: Record<string, { at: number; outOfRange?: boolean }>;
+  /** Punkty minięte bez potwierdzenia. Brak pola w listach ze starszej wersji. */
+  skipped?: Record<string, true>;
   values: Record<string, { v: string; photo?: boolean }>;
   notes: Record<string, string>;
   timers: Record<string, TimerRec>;
@@ -33,6 +35,8 @@ export interface Settings {
   theme?: 'light' | 'dark';
   /** Brak wyboru = blokada wygaszania włączona. */
   keepAwake?: boolean;
+  /** Maksymalny czas scrubbera w minutach, podany przez nurka. Brak = aplikacja musi o niego zapytać. */
+  scrubberMax?: number;
 }
 
 export const emptyDB = (): DB => ({ v: 1, active: null, history: [], settings: { sensors: 3, name: '' } });
@@ -40,7 +44,8 @@ export const emptyDB = (): DB => ({ v: 1, active: null, history: [], settings: {
 export function newRun(now: number, date: string, settings: DB['settings']): Run {
   return {
     id: `${now}`, startedAt: now, pos: 'header', sensors: settings.sensors,
-    header: { name: settings.name, date }, checks: {}, values: {}, notes: {}, timers: {}, pauses: [],
+    header: { name: settings.name, date }, checks: {},
+    values: settings.scrubberMax ? { scrubTotal: { v: String(settings.scrubberMax) } } : {}, notes: {}, timers: {}, pauses: [],
   };
 }
 
@@ -56,10 +61,17 @@ export function sequence(run: Run): string[] {
 }
 export const toConfirm = (run: Run) => sequence(run).filter((id) => id === SECURE || POINT_BY_ID.has(id));
 export const missing = (run: Run) => toConfirm(run).filter((id) => !run.checks[id]);
+export const wasSkipped = (run: Run, id: string) => !!run.skipped?.[id] && !run.checks[id];
+export const skipped = (run: Run) => toConfirm(run).filter((id) => wasSkipped(run, id));
 export const isComplete = (run: Run) => !!run.dive && missing(run).length === 0;
 
 export function goTo(run: Run, pos: string, now: number) {
-  if (!sequence(run).includes(pos)) return;
+  const seq = sequence(run);
+  if (!seq.includes(pos)) return;
+  // Przejście w przód (także skokiem z listy) oznacza wszystkie minięte, niepotwierdzone punkty.
+  const here = seq.indexOf(run.pos);
+  for (const id of here < 0 ? [] : seq.slice(here, seq.indexOf(pos)))
+    if ((id === SECURE || POINT_BY_ID.has(id)) && !run.checks[id]) (run.skipped ??= {})[id] = true;
   if (pos !== run.pos) stopTimer(run, run.pos, now);
   run.pos = pos;
 }
@@ -78,7 +90,7 @@ export function confirm(run: Run, now: number) {
 export function decide(run: Run, dive: 'now' | 'later', now: number) {
   if (run.dive !== dive) {
     // Zmiana decyzji: potwierdzenia z tej gałęzi mogą być nieaktualne, więc zaczyna się ją od nowa.
-    for (const id of dive === 'now' ? FINAL : [SECURE]) { delete run.checks[id]; delete run.timers[id]; }
+    for (const id of dive === 'now' ? FINAL : [SECURE]) { delete run.checks[id]; delete run.timers[id]; delete run.skipped?.[id]; }
     run.dive = dive;
   }
   goTo(run, dive === 'now' ? FINAL[0] : SECURE, now);
@@ -113,6 +125,18 @@ export function finish(db: DB, now: number) {
   db.history = [run, ...db.history].slice(0, HISTORY_LIMIT);
   db.active = null;
 }
+
+/** Czas wykorzystany i pozostały względem limitu nurka, w minutach. */
+export function scrubber(run: Run) {
+  const total = parseNum(run.values.scrubTotal?.v ?? '');
+  const used = parseNum(run.values.scrubUsed?.v ?? '');
+  return { total, used, left: total != null && used != null ? total - used : null };
+}
+export function setScrubberMax(db: DB, min: number) {
+  db.settings.scrubberMax = min;
+  if (db.active) db.active.values.scrubTotal = { v: String(min) };
+}
+export function removeEntry(db: DB, id: string) { db.history = db.history.filter((r) => r.id !== id); }
 
 export function recordedValues(run: Run) {
   return allFields(run.sensors).filter(({ field }) => run.values[field.key]?.v.trim());

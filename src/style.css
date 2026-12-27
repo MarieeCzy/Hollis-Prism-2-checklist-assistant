@@ -141,6 +141,10 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
 .overview .note { padding: 0 8px; }
 .overview button { background: none; box-shadow: none; display: grid; grid-template-columns: 24px 1fr; gap: 8px; text-align: left; font-weight: 400; border-color: transparent; min-height: 48px; padding: 8px; }
 .overview button[aria-current] { border-color: var(--act); }
+.mark { width: 22px; height: 22px; border-radius: 50%; background: var(--warn); color: #000; font-weight: 700; line-height: 22px; text-align: center; font-size: .95rem; }
+.skipped { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 8px; background: var(--warn); color: #000; font-style: normal; font-weight: 700; font-size: .8rem; }
+.top .list { position: relative; }
+.top .list .mark { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; line-height: 18px; font-size: .8rem; }
 .tick { color: var(--ok); font-weight: 700; }
 .entry { display: grid; text-align: left; }
 .entry span { font-weight: 400; color: var(--mute); }
@@ -161,6 +165,39 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
   :root[data-theme=dark] { --soft: #323639; --field: #000; }
   body::before { background: var(--bg); }
 }
+
+/* Przytrzymanie: zieleń płynnie wypełnia przycisk. */
+.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold::before { content: ''; position: absolute; inset: -1px; background: #12874a; transform: scaleX(0); transform-origin: left; transition: transform .25s ease-out; }
+.hold.down::before { transform: scaleX(1); transition: transform var(--hold) linear; }
+.hold:active { transform: none; opacity: 1; }
+.hold > span { position: relative; }
+
+.icons { display: flex; gap: 8px; }
+.field .value { font-size: 1.1rem; font-weight: 700; min-height: 44px; padding: 6px 11px; display: flex; align-items: center; text-align: left; }
+.field output.value { border: 1px dashed var(--line); border-radius: 14px; }
+.field button.value { background: var(--field); border-radius: 14px; }
+.grid.two.even { grid-template-columns: 1fr 1fr; }
+
+.wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; position: relative; }
+.wheels::before { content: ''; position: absolute; inset: 80px 0; background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+.wheel { position: relative; display: flex; align-items: center; justify-content: center; }
+.wheel > div {
+  height: 200px; width: 72px; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; padding: 80px 0; outline-offset: -2px;
+  -webkit-mask: linear-gradient(transparent, #000 40%, #000 60%, transparent); mask: linear-gradient(transparent, #000 40%, #000 60%, transparent);
+}
+.wheel > div::-webkit-scrollbar { display: none; }
+.wheel > div > div { height: 40px; line-height: 40px; scroll-snap-align: center; text-align: center; font-size: 1.35rem; font-variant-numeric: tabular-nums; color: var(--mute); }
+.wheel > div > .on { color: var(--ink); font-weight: 700; }
+.wheel > span { width: 36px; font-weight: 700; }
+
+.overlay { position: fixed; inset: 0; z-index: 3; background: rgb(0 0 0 / .55); display: flex; align-items: flex-end; justify-content: center; }
+.dialog { width: 100%; max-width: 560px; background: var(--bg); border: 1px solid var(--line); border-radius: 28px 28px 0 0; padding: 18px 20px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; font-size: 1rem; }
+
+.swipe { position: relative; overflow: hidden; border-radius: var(--r); flex: none; }
+.trash { position: absolute; inset: 0 0 0 auto; width: 78px; min-height: 0; display: grid; place-items: center; background: #b00009; color: #fff; border: 0; border-radius: var(--r); box-shadow: none; }
+.front { position: relative; background: var(--bg); border-radius: var(--r); touch-action: pan-y; transition: transform .2s ease-out; }
+.front.drag { transition: none; }
 
 /* Niskie ekrany (iPhone SE): każdy punkt ma się mieścić bez przewijania. */
 @media (max-height: 700px) {

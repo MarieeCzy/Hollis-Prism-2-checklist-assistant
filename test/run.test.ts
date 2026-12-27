@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
-import { checkValue, extractNumbers, parseNum } from '../src/numbers';
-import { confirm, decide, emptyDB, finish, goTo, isComplete, missing, newRun, openPause, pause, resume, sequence, startTimer, stopTimer } from '../src/run';
+import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
+import { confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setScrubberMax, skipped, startTimer, stopTimer } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -55,6 +55,23 @@ describe('przebieg', () => {
   it('oznacza potwierdzenie z wartością poza zakresem', () => {
     const r = fresh(); goTo(r, '3A', 0); r.values.air2 = { v: '7,9' }; confirm(r, 1);
     expect(r.checks['3A'].outOfRange).toBe(true);
+  });
+  it('maks. czas scrubbera z ustawień trafia do nowej i trwającej listy', () => {
+    const db = emptyDB(); setScrubberMax(db, 270); db.active = newRun(1, '', db.settings);
+    expect(scrubber(db.active)).toEqual({ total: 270, used: null, left: null });
+    db.active.values.scrubUsed = { v: '200' }; expect(scrubber(db.active).left).toBe(70);
+    setScrubberMax(db, 180); expect(scrubber(db.active).left).toBe(-20);
+    expect([270, 240, 45, 0].map(hm)).toEqual(['4 h 30 min', '4 h', '45 min', '0 min']);
+  });
+  it('oznacza punkty minięte w przód, a nie przy cofaniu', () => {
+    const r = fresh(); goTo(r, '1', 1); move(r, 1, 1); confirm(r, 1); expect(r.pos).toBe('3A');
+    expect(skipped(r)).toEqual(['1']);
+    move(r, -1, 1); goTo(r, '5A', 1); expect(skipped(r)).toEqual(['1', '3A', '3B', '4']);
+    goTo(r, '1', 1); expect(skipped(r)).toHaveLength(4); confirm(r, 1); expect(skipped(r)).toEqual(['3A', '3B', '4']);
+  });
+  it('usuwa tylko wskazany wpis historii', () => {
+    const db = emptyDB(); for (const i of [1, 2, 3]) { db.active = newRun(i, '', db.settings); finish(db, i); }
+    removeEntry(db, '2'); expect(db.history.map((r) => r.id)).toEqual(['3', '1']);
   });
   it('historia trzyma 20 ostatnich', () => {
     const db = emptyDB();

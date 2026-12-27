@@ -1,18 +1,19 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  HEADER_FIELDS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
+  POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
+import { HoldButton, SwipeRow, TimeField, TimeWheels } from './controls';
 import { beep, unlockSound, useOffline, useTheme, useWakeLock } from './device';
-import { checkValue, clock, dateTime, duration, isoDate, limitText, time } from './numbers';
+import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, showValue, time } from './numbers';
 import { PhotoReader } from './photo';
 import {
   HISTORY_LIMIT, confirm, decide, finish, goTo, isComplete, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, resume, sequence, startTimer, stopTimer, toConfirm, type Run,
+  recordedValues, removeEntry, resume, scrubber, sequence, setScrubberMax, skipped, startTimer, stopTimer, toConfirm, wasSkipped, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update } from './store';
 
-type View = { name: 'home' | 'resume' | 'run' | 'list' | 'history' } | { name: 'entry'; id: string };
+type View = { name: 'home' | 'resume' | 'run' | 'list' | 'history' | 'settings' } | { name: 'entry'; id: string };
 
 /** Krótkie zniknięcia aplikacji nie są pauzą. Próg dotyczy tylko ekranu, nie procedury. */
 const AWAY_MS = 60_000;
@@ -52,7 +53,11 @@ export function App() {
   const pauseNow = () => { update((d) => d.active && pause(d.active, Date.now())); setAway(null); home(); };
 
   let screen: ComponentChildren;
-  if (view.name === 'resume' && run) {
+  if (!db.settings.scrubberMax) {
+    screen = <Setup />;
+  } else if (view.name === 'settings') {
+    screen = <Settings onBack={home} toggles={toggles} />;
+  } else if (view.name === 'resume' && run) {
     screen = <Resume run={run} onBack={home} onGo={(to) => {
       update((d) => resume(d.active!, Date.now()));
       setView({ name: to });
@@ -83,6 +88,8 @@ interface Toggles { theme: 'light' | 'dark'; keepAwake: boolean; awake: boolean 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const SUN = 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
 const MOON = 'M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z';
+const GEAR = 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1.1z';
+const TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3';
 const PHONE = 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2';
 
 /** Ikona pokazuje układ, na który przełączy dotknięcie. */
@@ -111,7 +118,8 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
   return <main class="page home">
     <header>
       <img src="./icons/logo.png" alt="Hollis Rebreathers" width="720" height="270" />
-      <ThemeButton {...toggles} />
+      <span class="icons"><ThemeButton {...toggles} />
+        <button class="icon" aria-label="Ustawienia" onClick={() => open({ name: 'settings' })}><Icon d={GEAR} /></button></span>
       <div><h1>Hollis Prism 2</h1>
         <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
@@ -128,6 +136,42 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
         </section>
       : <button class={run ? '' : 'primary'} onClick={() => (run ? setAsking(true) : start())}>Nowa lista</button>}
     <button onClick={() => open({ name: 'history' })}>Historia ({db.history.length})</button>
+    {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
+    <footer>
+      <p>{{ checking: 'Przygotowuję tryb offline…', ready: 'Działa offline.', unavailable: 'Tryb offline jest tu niedostępny.' }[offline]}</p>
+      <p>Aplikacja pokazuje treść jednej strony instrukcji (s. 87). Nie zastępuje instrukcji ani szkolenia i nie ocenia, czy można nurkować.</p>
+    </footer>
+  </main>;
+}
+
+/* ---------- Ustawienia ---------- */
+
+function ScrubberMax({ save, children }: { save: string; children?: ComponentChildren }) {
+  const saved = db.settings.scrubberMax ?? 0;
+  const [min, setMin] = useState(saved);
+  return <section class="panel">
+    <h2>Maks. czas scrubbera</h2>
+    {children}
+    <TimeWheels value={saved} onChange={setMin} />
+    <button class="primary" disabled={!min || min === saved} onClick={() => update((d) => setScrubberMax(d, min))}>
+      {!min ? 'Wybierz czas' : min === saved ? `Zapisano: ${hm(min)}` : `${save}: ${hm(min)}`}
+    </button>
+  </section>;
+}
+
+/** Pierwsze uruchomienie. Rolki startują od zera, żeby aplikacja nie podpowiadała limitu. */
+function Setup() {
+  return <main class="page">
+    <h1>Zanim zaczniesz</h1>
+    <ScrubberMax save="Zapisz i przejdź dalej"><p>Ustaw maksymalny czas pracy swojego scrubbera. Lista kontrolna go nie podaje, więc weź go z instrukcji lub od instruktora.</p></ScrubberMax>
+    <p class="note">Możesz go później zmienić w ustawieniach, pod ikoną koła zębatego.</p>
+  </main>;
+}
+
+function Settings({ onBack, toggles }: { onBack: () => void; toggles: Toggles }) {
+  return <main class="page">
+    <h1>Ustawienia</h1>
+    <ScrubberMax save="Zapisz" />
     <label class="row">Liczba czujników tlenu
       <select value={db.settings.sensors} onChange={(e) => { const n = Number(e.currentTarget.value); update((d) => { d.settings.sensors = n; if (d.active) d.active.sensors = n; }); }}>
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -136,11 +180,7 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
     <label class="row">Nie wygaszaj ekranu
       <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
     </label>
-    {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
-    <footer>
-      <p>{{ checking: 'Przygotowuję tryb offline…', ready: 'Działa offline.', unavailable: 'Tryb offline jest tu niedostępny.' }[offline]}</p>
-      <p>Aplikacja pokazuje treść jednej strony instrukcji (s. 87). Nie zastępuje instrukcji ani szkolenia i nie ocenia, czy można nurkować.</p>
-    </footer>
+    <button class="quiet" onClick={onBack}>Wróć</button>
   </main>;
 }
 
@@ -179,7 +219,7 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
       <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
       <AwakeButton {...toggles} />
       <ThemeButton {...toggles} />
-      <button onClick={onList}>Lista</button>
+      <button class="list" aria-label={skipped(run).length ? `Lista, pominięte punkty: ${skipped(run).length}` : 'Lista'} onClick={onList}>Lista{skipped(run).length > 0 && <span class="mark">!</span>}</button>
     </nav>
     <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
     {away != null && <p class="alert">Aplikacja była w tle przez {duration(away)}. Lista nie podaje, co powtórzyć po przerwie. <button onClick={clearAway}>OK</button></p>}
@@ -199,20 +239,20 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
   useEffect(() => setOverride(false), [run.pos, JSON.stringify(run.values)]);
   const back = run.pos !== 'header' && <button onClick={() => go(-1)}>Wstecz</button>;
   const isPoint = run.pos === SECURE || POINT_BY_ID.has(run.pos);
-  if (run.pos === 'header') return <div class="actions"><button class="primary" onClick={() => go(1)}>Dalej</button></div>;
+  if (run.pos === 'header') return <div class="actions"><button key="header" class="primary" onClick={() => go(1)}>Dalej</button></div>;
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
   if (check) return <div class="actions">
-    <button class="primary" aria-label="Dalej" onClick={() => go(1)}>Dalej
+    <button key={`${run.pos}:next`} class="primary" aria-label="Dalej" onClick={() => go(1)}>Dalej
       <small>potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</small></button>
     <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
   </div>;
   const bad = outOfRange(run, run.pos);
   return <div class="actions">
     {bad && override && <p class="warn">Wpisana wartość jest poza zakresem z listy. Potwierdzić mimo to?</p>}
-    <button class={bad ? 'primary danger' : 'primary'} onClick={() => (bad && !override ? setOverride(true) : update((d) => confirm(d.active!, Date.now())))}>
-      {bad && override ? 'Potwierdź mimo to' : 'Wykonane'}
-    </button>
+    {bad && !override
+      ? <button key={`${run.pos}:warn`} class="primary danger" onClick={() => setOverride(true)}>Wykonane</button>
+      : <HoldButton key={`${run.pos}:hold`} class={bad ? 'danger' : ''} onDone={() => update((d) => confirm(d.active!, Date.now()))}>{bad ? 'Potwierdź mimo to' : 'Wykonane'}</HoldButton>}
     <div class="pair">{back}<button onClick={() => go(1)}>Pomiń na razie</button></div>
   </div>;
 }
@@ -322,8 +362,21 @@ function HeaderCard({ run }: { run: Run }) {
     </div>
     <Choice label={SOURCE.before} value={run.header.before} options={[['no', SOURCE.no], ['yes', SOURCE.yes]]} onPick={(before) => set({ before })} />
     <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(scrubber) => set({ scrubber })} />
-    <Fields run={run} fields={HEADER_FIELDS} />
-    <Gap>Lista nie podaje limitu czasu scrubbera.</Gap>
+    <ScrubberTimes run={run} />
+  </>;
+}
+
+function ScrubberTimes({ run }: { run: Run }) {
+  const { total, used, left } = scrubber(run);
+  return <>
+    <div class="grid two even">
+      <div class="field">{SOURCE.total}<output class="value">{total == null ? 'brak' : hm(total)}</output></div>
+      <TimeField label="Czas wykorzystany" value={used} onChange={(v) => update((d) => { if (v == null) delete d.active!.values.scrubUsed; else d.active!.values.scrubUsed = { v: String(v) }; })} />
+    </div>
+    {left != null && (left < 0
+      ? <p class="warn">Czas wykorzystany przekracza Twój maksymalny o {hm(-left)}.</p>
+      : <p>Pozostało <b>{hm(left)}</b>.</p>)}
+    <Gap>Lista nie podaje limitu czasu scrubbera. Czas całkowity pochodzi z Twoich ustawień.</Gap>
   </>;
 }
 
@@ -363,6 +416,8 @@ function Summary({ run, onPause, onFinished }: { run: Run; onPause: () => void; 
 /** Fakty warte uwagi: wartości poza zakresem i stopery krótsze niż minimum. */
 function issues(run: Run): string[] {
   const out: string[] = [];
+  const { total, used, left } = scrubber(run);
+  if (left != null && left < 0) out.push(`Scrubber: czas wykorzystany ${hm(used!)} przekracza maksymalny ${hm(total!)}`);
   for (const { where, field } of recordedValues(run)) {
     const c = checkValue(field, run.values[field.key].v);
     if (c === 'out') out.push(`${where}, ${field.label}: ${run.values[field.key].v} ${field.unit} (poza zakresem ${limitText(field)})`);
@@ -387,14 +442,18 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
   const go = (id: string) => { update((d) => goTo(d.active!, id, Date.now())); onClose(); };
   const Item = ({ id, text }: { id: string; text: ComponentChildren }) => <li>
     <button disabled={!seq.includes(id)} aria-current={run.pos === id ? 'step' : undefined} onClick={() => go(id)}>
-      <span class="tick" aria-label={run.checks[id] ? 'potwierdzone' : ''}>{run.checks[id] ? '✓' : ''}</span><span>{text}</span>
+      {run.checks[id] ? <span class="tick" role="img" aria-label="potwierdzone">✓</span>
+        : wasSkipped(run, id) ? <span class="mark" aria-hidden="true">!</span> : <span />}
+      <span>{text}{wasSkipped(run, id) && <em class="skipped">Pominięty</em>}</span>
     </button></li>;
   const block = (final: boolean) => STEPS.filter((s) => !!s.final === final).map((s) => s.points[0].letter
     ? <li key={s.n}><h2>{s.n}. {s.title}</h2><ul>{s.points.map((p) => <Item key={p.id} id={p.id} text={<><b>{p.letter}.</b> {chem(p.text)}</>} />)}</ul></li>
     : <Item key={s.n} id={s.points[0].id} text={<b>{s.n}. {s.title}</b>} />);
   return <div class="run">
     <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span></nav>
-    <main class="overview"><ul>
+    <main class="overview">
+      {skipped(run).length > 0 && <p class="warn">Pominięte punkty: {skipped(run).length}. Stuknij punkt, aby do niego wrócić.</p>}
+      <ul>
       <Item id="header" text="Dane listy" />
       {block(false)}
       <Item id="decision" text="Decyzja o nurkowaniu" />
@@ -415,9 +474,12 @@ function History({ onBack, open }: { onBack: () => void; open: (id: string) => v
     <h1>Historia</h1>
     <p class="note">Ostatnie {HISTORY_LIMIT} list, zapisane tylko na tym urządzeniu.</p>
     {db.history.length === 0 && <p>Nie ma jeszcze zakończonych list.</p>}
-    {db.history.map((r) => <button key={r.id} class="entry" onClick={() => open(r.id)}>
-      <b>{dateTime(r.startedAt)}</b><span>{status(r)}{issues(r).length > 0 && `, uwagi: ${issues(r).length}`}</span>
-    </button>)}
+    {db.history.length > 0 && <p class="note">Przesuń wpis w lewo, aby go usunąć.</p>}
+    {db.history.map((r) => <SwipeRow key={r.id} icon={<Icon d={TRASH} />} deleteLabel={`Usuń wpis ${dateTime(r.startedAt)}`} onDelete={() => update((d) => removeEntry(d, r.id))}>
+      <button class="entry" onClick={() => open(r.id)}>
+        <b>{dateTime(r.startedAt)}</b><span>{status(r)}{issues(r).length > 0 && `, uwagi: ${issues(r).length}`}</span>
+      </button>
+    </SwipeRow>)}
     <button class="quiet" onClick={onBack}>Wróć</button>
   </main>;
 }
@@ -440,7 +502,7 @@ function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
     {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Decyzja o nurkowaniu nie została podjęta, kroków 15–20 nie rozpoczęto'}.</p>}
     <Issues run={run} />
     {recordedValues(run).length > 0 && <><h2>Wartości</h2><dl>{recordedValues(run).map(({ where, field }) =>
-      <Row key={field.key} k={`${where}, ${field.label}`}>{run.values[field.key].v} {field.unit}{run.values[field.key].photo && ' (ze zdjęcia)'}</Row>)}</dl></>}
+      <Row key={field.key} k={`${where}, ${field.label}`}>{showValue(field, run.values[field.key].v)}{run.values[field.key].photo && ' (ze zdjęcia)'}</Row>)}</dl></>}
     {Object.keys(run.timers).length > 0 && <><h2>Stopery</h2><dl>{Object.entries(run.timers).map(([id, t]) =>
       <Row key={id} k={posName(id)}>{clock(t.elapsed ?? 0)}{t.interrupted && ', przerwany'}{t.background && ', aplikacja była w tle'}</Row>)}</dl></>}
     {run.pauses.length > 0 && <><h2>Przerwy</h2><dl>{run.pauses.map((p) =>
