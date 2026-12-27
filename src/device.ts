@@ -54,6 +54,25 @@ export function beep() {
   }
 }
 
+let haptic: HTMLLabelElement | null = null;
+/**
+ * Krótkie drgnięcie rolki. Android ma do tego API. iPhone nie ma, ale do iOS 26.4 drga po
+ * programowym przełączeniu natywnego przełącznika. Od iOS 26.5 Apple to zablokowało i nic się nie dzieje.
+ */
+export function tick() {
+  if ('vibrate' in navigator) { navigator.vibrate(8); return; }
+  if (!haptic) {
+    haptic = document.createElement('label');
+    haptic.className = 'haptic';
+    haptic.ariaHidden = 'true';
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.tabIndex = -1; input.setAttribute('switch', '');
+    haptic.append(input);
+    document.body.append(haptic);
+  }
+  haptic.click();
+}
+
 export type Offline = 'checking' | 'ready' | 'unavailable';
 let waiting: ServiceWorker | null = null;
 export function useOffline(): { offline: Offline; update: boolean; applyUpdate: () => void } {

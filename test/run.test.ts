@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
 import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
-import { confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setScrubberMax, skipped, startTimer, stopTimer } from '../src/run';
+import { OK, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, type Run } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -23,7 +23,41 @@ describe('limity z PDF', () => {
   });
 });
 
+/** Spełnia wymagania punktu, żeby dało się go potwierdzić. */
+const done = (r: Run, now: number) => {
+  const p = POINT_BY_ID.get(r.pos)?.point;
+  for (const m of p?.marks ?? []) setMark(r, r.pos, m.key, true);
+  if (p?.okMark) setMark(r, r.pos, OK, true);
+  confirm(r, now);
+};
+
 describe('przebieg', () => {
+  it('punkt 2 wymaga obu butli, a 4 znacznika baterii', () => {
+    const r = fresh(); goTo(r, '2', 0); confirm(r, 1); expect(r.pos).toBe('2');
+    setMark(r, '2', 'o2', true); confirm(r, 1); expect(r.pos).toBe('2');
+    setMark(r, '2', 'dil', true); confirm(r, 1); expect(r.pos).toBe('3A');
+    goTo(r, '4', 1); expect(blocker(r, '4')).toBeTruthy(); setMark(r, '4', 'hud', true); expect(blocker(r, '4')).toBeNull();
+  });
+  it.each(['3A', '5B', '9C', '10D', '12B'])('%s wymaga znacznika albo kompletu wartości', (id) => {
+    const r = fresh(); goTo(r, id, 0); expect(blocker(r, id)).toBeTruthy();
+    setMark(r, id, OK, true); expect(blocker(r, id)).toBeNull(); setMark(r, id, OK, false);
+    const f = POINT_BY_ID.get(id)!.point.fields!(3);
+    f.forEach((x, i) => { expect(blocker(r, id)).toBeTruthy(); setValue(r, x.key, String(x.min ?? 100 + i)); });
+    expect(blocker(r, id)).toBeNull();
+  });
+  it('każdy punkt z wartościami ma znacznik zastępczy', () => {
+    for (const { point } of POINTS) expect(!!point.fields).toBe(!!point.okMark);
+  });
+  it('cofnięcie znacznika lub zmiana wartości unieważnia potwierdzenie', () => {
+    const r = fresh(); goTo(r, '3A', 0); setMark(r, '3A', OK, true); confirm(r, 1); goTo(r, '3A', 2);
+    setMark(r, '3A', OK, false); expect(r.checks['3A']).toBeUndefined();
+    for (const k of ['air1', 'air2', 'air3']) setValue(r, k, '10');
+    confirm(r, 3); goTo(r, '3A', 4); setValue(r, 'air1', '5'); expect(r.checks['3A']).toBeUndefined();
+  });
+  it('nowy scrubber ustawia czas wykorzystany na 0', () => {
+    const r = fresh(); setValue(r, 'scrubUsed', '50'); setScrubber(r, 'new'); expect(r.values.scrubUsed.v).toBe('0');
+    setScrubber(r, 'used'); expect(r.values.scrubUsed).toBeUndefined();
+  });
   it('bez decyzji nie ma kroków 15–20', () => {
     const r = fresh();
     expect(sequence(r)).not.toContain('15');
@@ -31,7 +65,7 @@ describe('przebieg', () => {
   });
   it('przechodzi całą listę w kolejności PDF', () => {
     const r = fresh(); goTo(r, '1', 1);
-    while (r.pos !== 'summary') r.pos === 'decision' ? decide(r, 'now', 1) : confirm(r, 1);
+    while (r.pos !== 'summary') r.pos === 'decision' ? decide(r, 'now', 1) : done(r, 1);
     expect(Object.keys(r.checks).sort()).toEqual(POINTS.map((p) => p.point.id).sort());
     expect(isComplete(r)).toBe(true);
   });
@@ -53,7 +87,7 @@ describe('przebieg', () => {
     stopTimer(r, '7C', 99999); expect(r.timers['7C'].elapsed).toBe(5000);
   });
   it('oznacza potwierdzenie z wartością poza zakresem', () => {
-    const r = fresh(); goTo(r, '3A', 0); r.values.air2 = { v: '7,9' }; confirm(r, 1);
+    const r = fresh(); goTo(r, '3A', 0); for (const [k, v] of [['air1', '10'], ['air2', '7,9'], ['air3', '11']]) setValue(r, k, v); confirm(r, 1);
     expect(r.checks['3A'].outOfRange).toBe(true);
   });
   it('maks. czas scrubbera z ustawień trafia do nowej i trwającej listy', () => {
@@ -64,7 +98,7 @@ describe('przebieg', () => {
     expect([270, 240, 45, 0].map(hm)).toEqual(['4 h 30 min', '4 h', '45 min', '0 min']);
   });
   it('oznacza punkty minięte w przód, a nie przy cofaniu', () => {
-    const r = fresh(); goTo(r, '1', 1); move(r, 1, 1); confirm(r, 1); expect(r.pos).toBe('3A');
+    const r = fresh(); goTo(r, '1', 1); move(r, 1, 1); done(r, 1); expect(r.pos).toBe('3A');
     expect(skipped(r)).toEqual(['1']);
     move(r, -1, 1); goTo(r, '5A', 1); expect(skipped(r)).toEqual(['1', '3A', '3B', '4']);
     goTo(r, '1', 1); expect(skipped(r)).toHaveLength(4); confirm(r, 1); expect(skipped(r)).toEqual(['3A', '3B', '4']);

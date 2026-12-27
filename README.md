@@ -5,7 +5,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 
 ## What it does
 
-- 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. A point is confirmed by holding the button for 1.5 seconds. Any point can be skipped and revisited; skipped points are flagged in the list.
+- 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. Points with checkboxes or readings (2, 3A, 4, 5B, 9C, 10D, 12B) unlock "Wykonane" only after the boxes are ticked or all values are given. Any point can be skipped and revisited; skipped points are flagged in the list.
 - Optional stopwatches on 5B, 6D, 7C, 12B (printed minimum) and 14C (no printed time). They never block the next step. A short or unused one is listed in the summary.
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
@@ -24,6 +24,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 ## Choices made by the app, not by the page
 
 - Where each stopwatch sits, bar for pressure, three sensors by default (adjustable).
+- The checkboxes at 2, 3A, 4, 5B, 9C, 10D and 12B. Their labels are not part of the page.
 - Being in the background for 60 seconds or more counts as a pause.
 - Changing the dive decision clears confirmations in the newly chosen branch.
 

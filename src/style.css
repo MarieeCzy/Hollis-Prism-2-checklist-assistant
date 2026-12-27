@@ -166,12 +166,23 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
   body::before { background: var(--bg); }
 }
 
-/* Przytrzymanie: zieleń płynnie wypełnia przycisk. */
-.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.hold::before { content: ''; position: absolute; inset: -1px; background: #12874a; transform: scaleX(0); transform-origin: left; transition: transform .25s ease-out; }
-.hold.down::before { transform: scaleX(1); transition: transform var(--hold) linear; }
-.hold:active { transform: none; opacity: 1; }
-.hold > span { position: relative; }
+/* Potwierdzenie: zieleń szybko wypełnia przycisk. */
+.done { position: relative; overflow: hidden; }
+.done::before { content: ''; position: absolute; inset: -1px; background: #12874a; transform: scaleX(0); transform-origin: left; }
+.done.going::before { transform: scaleX(1); transition: transform var(--fill) ease-out; }
+.done > span { position: relative; }
+.done:disabled { background: var(--soft); border-color: var(--line); color: var(--ink); box-shadow: none; opacity: .75; }
+
+.mark-row { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: center; min-height: 48px; padding: 8px 14px; font-weight: 700; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--edge); }
+.mark-row input { width: 26px; height: 26px; margin: 0; accent-color: #12874a; }
+.mark-row:has(:checked) { border-color: #12874a; }
+.mark-row:has(:disabled) { opacity: .45; }
+.mark-row:has(:focus-visible) { outline: 3px solid var(--act); outline-offset: 2px; }
+.mark-row input:focus-visible { outline: 0; }
+.grid.off { opacity: .4; }
+.grid.off button:disabled { opacity: 1; }
+.wheels.bar { grid-template-columns: 1fr 1fr 1fr; gap: 0; }
+.haptic { position: fixed; left: -100px; top: 0; opacity: 0; pointer-events: none; }
 
 .icons { display: flex; gap: 8px; }
 .field .value { font-size: 1.1rem; font-weight: 700; min-height: 44px; padding: 6px 11px; display: flex; align-items: center; text-align: left; }
@@ -203,6 +214,9 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 @media (max-height: 700px) {
   .card { padding: 10px 20px; gap: 8px; }
   .gap { padding: 6px 12px; }
+  .timer { padding: 6px 14px; }
+  .fields { gap: 6px; }
+  .mark-row { min-height: 44px; padding: 5px 12px; }
   .actions { gap: 6px; padding-top: 10px; }
 }
 @media (max-width: 350px) {
