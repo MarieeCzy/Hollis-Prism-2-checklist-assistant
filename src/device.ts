@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'preact/hooks';
+
+/** Ekran włączony, dopóki `on`. Zwraca, czy system faktycznie przyznał blokadę. */
+export function useWakeLock(on: boolean): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    let lock: WakeLockSentinel | null = null;
+    let alive = true;
+    const get = async () => {
+      if (!alive || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      try {
+        const l = await navigator.wakeLock.request('screen');
+        if (!alive) { void l.release(); return; }
+        lock = l;
+        setHeld(true);
+        l.addEventListener('release', () => setHeld(false));
+      } catch { setHeld(false); }
+    };
+    void get();
+    // System zwalnia blokadę po przejściu w tło; dotknięcie ponawia próbę, jeśli wymaga gestu.
+    document.addEventListener('visibilitychange', get);
+    document.addEventListener('pointerup', get);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', get);
+      document.removeEventListener('pointerup', get);
+      void lock?.release();
+      setHeld(false);
+    };
+  }, [on]);
+  return held;
+}
+
+let audio: AudioContext | null = null;
+/** Wywołać w geście użytkownika, inaczej iOS nie odtworzy późniejszego sygnału. */
+export function unlockSound() {
+  try { audio ??= new AudioContext(); void audio.resume(); } catch { /* brak dźwięku */ }
+}
+export function beep() {
+  navigator.vibrate?.([200, 100, 200]);
+  if (!audio) return;
+  for (const at of [0, 0.25, 0.5]) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.3;
+    o.connect(g).connect(audio.destination);
+    o.start(audio.currentTime + at); o.stop(audio.currentTime + at + 0.15);
+  }
+}
+
+export type Offline = 'checking' | 'ready' | 'unavailable';
+let waiting: ServiceWorker | null = null;
+export function useOffline(): { offline: Offline; update: boolean; applyUpdate: () => void } {
+  const [offline, setOffline] = useState<Offline>('checking');
+  const [update, setUpdate] = useState(false);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http') || import.meta.env.DEV) {
+      setOffline('unavailable');
+      return;
+    }
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const check = () => { if (reg.waiting && reg.active) { waiting = reg.waiting; setUpdate(true); } };
+      check();
+      reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', check));
+      void navigator.serviceWorker.ready.then((r) => { setOffline('ready'); r.active?.postMessage('ocr'); });
+    }).catch(() => setOffline(navigator.serviceWorker.controller ? 'ready' : 'unavailable'));
+  }, []);
+  const applyUpdate = () => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    waiting?.postMessage('update');
+  };
+  return { offline, update, applyUpdate };
+}
