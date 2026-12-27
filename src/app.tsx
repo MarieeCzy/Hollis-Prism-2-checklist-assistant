@@ -9,7 +9,7 @@ import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum
 import { PhotoReader } from './photo';
 import {
   HISTORY_LIMIT, OK, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, type Run,
+  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, withoutFinal, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update } from './store';
 
@@ -390,13 +390,13 @@ function ScrubberTimes({ run }: { run: Run }) {
 }
 
 function DecisionCard({ run }: { run: Run }) {
-  const pick = (v: 'now' | 'later') => update((d) => decide(d.active!, v, Date.now()));
+  const pick = (v: 'now' | 'end') => update((d) => decide(d.active!, v, Date.now()));
   return <>
-    <h1>Czy nurkowanie odbędzie się od razu?</h1>
+    <h1>Co dalej?</h1>
     <section class="panel"><p><b>{SOURCE.nowIf}</b><br />{SOURCE.nowDo}</p>
-      <button class={run.dive === 'later' ? '' : 'primary'} onClick={() => pick('now')}>Tak, od razu</button></section>
+      <button class="primary" onClick={() => pick('now')}>Przejdź do czynności kontrolnych <small>opcjonalne, kroki 15–20</small></button></section>
     <section class="panel"><p><b>{SOURCE.laterIf}</b><br />{SOURCE.laterDo}</p>
-      <button class={run.dive === 'later' ? 'primary' : ''} onClick={() => pick('later')}>Nie, później</button></section>
+      <button onClick={() => pick('end')}>Zakończ checklistę <small>bez kroków 15–20</small></button></section>
     {run.header.before && <p class="note">W danych listy zaznaczono: {SOURCE.before} {run.header.before === 'yes' ? SOURCE.yes : SOURCE.no}.</p>}
   </>;
 }
@@ -405,16 +405,17 @@ function Summary({ run, onPause, onFinished }: { run: Run; onPause: () => void; 
   const left = missing(run);
   const total = toConfirm(run).length;
   return <>
-    <h1>{left.length ? 'Lista niepełna' : run.dive === 'later' ? 'Urządzenie zabezpieczone' : 'Wszystkie punkty potwierdzone'}</h1>
+    <h1>{left.length ? 'Lista niepełna' : 'Lista kompletna'}</h1>
     <p>Potwierdzono {total - left.length} z {total}.</p>
     {left.length > 0 && <><p>Bez potwierdzenia:</p><div class="chips">
       {left.map((id) => <button key={id} onClick={() => update((d) => goTo(d.active!, id, Date.now()))}>{posName(id)}</button>)}
     </div></>}
     <Issues run={run} />
-    {run.dive === 'later' && <>
+    {withoutFinal(run) && <>
+      <p class="note"><b>Pominięto kroki 15–20:</b> czynności kontrolne przed rozpoczęciem nurkowania.</p>
       <Gap>Lista nie podaje, które testy powtórzyć, jeśli nurkowanie odbędzie się później.</Gap>
       <button onClick={onPause}>Wstrzymaj do czasu nurkowania</button>
-      <button onClick={() => update((d) => decide(d.active!, 'now', Date.now()))}>Nurkuję teraz, przejdź do kroku 15</button>
+      <button onClick={() => update((d) => decide(d.active!, 'now', Date.now()))}>Przejdź jednak do kroków 15–20</button>
     </>}
     <button class={left.length ? '' : 'primary'} onClick={() => { const id = run.id; update((d) => finish(d, Date.now())); onFinished(id); }}>
       {left.length ? 'Zakończ jako niepełną' : 'Zakończ i zapisz w historii'}
@@ -465,9 +466,9 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
       <ul>
       <Item id="header" text="Dane listy" />
       {block(false)}
-      <Item id="decision" text="Decyzja o nurkowaniu" />
+      <Item id="decision" text="Zakończenie lub kroki 15–20" />
       {run.dive === 'later' && <Item id={SECURE} text="Zabezpieczenie urządzenia" />}
-      <li><h2>{SOURCE.finalTitle}</h2>{run.dive !== 'now' && <p class="note">Dostępne po wyborze „Tak, od razu”.</p>}</li>
+      <li><h2>{SOURCE.finalTitle}</h2>{run.dive !== 'now' && <p class="note">Opcjonalne. Wybierzesz je po kroku 14.</p>}</li>
       {block(true)}
       {run.dive && <Item id="summary" text="Podsumowanie" />}
     </ul></main>
@@ -476,7 +477,7 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
 
 /* ---------- Historia ---------- */
 
-const status = (r: Run) => !isComplete(r) ? 'Niepełna' : r.dive === 'later' ? 'Pełna, bez nurkowania od razu' : 'Pełna';
+const status = (r: Run) => !isComplete(r) ? 'Niepełna' : withoutFinal(r) ? 'Pełna, bez kroków 15–20' : 'Pełna';
 
 function History({ onBack, open }: { onBack: () => void; open: (id: string) => void }) {
   return <main class="page">
@@ -510,7 +511,8 @@ function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
       {run.header.scrubber && <Row k="Scrubber">{run.header.scrubber === 'new' ? SOURCE.scrubberNew : SOURCE.scrubberUsed}</Row>}
       <Row k="Potwierdzono">{toConfirm(run).length - left.length} z {toConfirm(run).length}</Row>
     </dl>
-    {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Decyzja o nurkowaniu nie została podjęta, kroków 15–20 nie rozpoczęto'}.</p>}
+    {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Listę przerwano przed wyborem po kroku 14, kroków 15–20 nie rozpoczęto'}.</p>}
+    {withoutFinal(run) && <p>Pominięto kroki 15–20: czynności kontrolne przed rozpoczęciem nurkowania.</p>}
     <Issues run={run} />
     {recordedValues(run).length > 0 && <><h2>Wartości</h2><dl>{recordedValues(run).map(({ where, field }) =>
       <Row key={field.key} k={`${where}, ${field.label}`}>{showValue(field, run.values[field.key].v)}{run.values[field.key].photo && ' (ze zdjęcia)'}</Row>)}</dl></>}

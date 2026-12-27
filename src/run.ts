@@ -18,7 +18,8 @@ export interface Run {
   pos: string;
   sensors: number;
   header: { name: string; date: string; before?: 'yes' | 'no'; scrubber?: 'new' | 'used' };
-  dive?: 'now' | 'later';
+  /** now = kroki 15–20, end = zakończenie po kroku 14. later zostało tylko w listach ze starszej wersji. */
+  dive?: 'now' | 'end' | 'later';
   checks: Record<string, { at: number; outOfRange?: boolean }>;
   /** Punkty minięte bez potwierdzenia. Brak pola w listach ze starszej wersji. */
   skipped?: Record<string, true>;
@@ -54,10 +55,11 @@ export function newRun(now: number, date: string, settings: DB['settings']): Run
 const MAIN = POINTS.filter((p) => !p.step.final).map((p) => p.point.id);
 const FINAL = POINTS.filter((p) => p.step.final).map((p) => p.point.id);
 
-/** Kolejne ekrany. Dalszy ciąg zależy od decyzji po kroku 14. */
+/** Kolejne ekrany. Kroki 15–20 są opcjonalne, wybór jest po kroku 14. */
 export function sequence(run: Run): string[] {
   const base = ['header', ...MAIN, 'decision'];
   if (run.dive === 'now') return [...base, ...FINAL, 'summary'];
+  if (run.dive === 'end') return [...base, 'summary'];
   if (run.dive === 'later') return [...base, SECURE, 'summary'];
   return base;
 }
@@ -65,6 +67,8 @@ export const toConfirm = (run: Run) => sequence(run).filter((id) => id === SECUR
 export const missing = (run: Run) => toConfirm(run).filter((id) => !run.checks[id]);
 export const wasSkipped = (run: Run, id: string) => !!run.skipped?.[id] && !run.checks[id];
 export const skipped = (run: Run) => toConfirm(run).filter((id) => wasSkipped(run, id));
+/** Świadomie pominięte kroki 15–20 nie czynią listy niepełną. */
+export const withoutFinal = (run: Run) => run.dive === 'end' || run.dive === 'later';
 export const isComplete = (run: Run) => !!run.dive && missing(run).length === 0;
 
 export function goTo(run: Run, pos: string, now: number) {
@@ -120,13 +124,13 @@ export function confirm(run: Run, now: number) {
   run.checks[run.pos] = { at: now, ...(outOfRange(run, run.pos) && { outOfRange: true }) };
   move(run, 1, now);
 }
-export function decide(run: Run, dive: 'now' | 'later', now: number) {
+export function decide(run: Run, dive: 'now' | 'end', now: number) {
   if (run.dive !== dive) {
-    // Zmiana decyzji: potwierdzenia z tej gałęzi mogą być nieaktualne, więc zaczyna się ją od nowa.
-    for (const id of dive === 'now' ? FINAL : [SECURE]) { delete run.checks[id]; delete run.timers[id]; delete run.skipped?.[id]; }
+    // Wcześniejsze potwierdzenia kroków 15–20 mogą być nieaktualne, więc zaczyna się je od nowa.
+    if (dive === 'now') for (const id of FINAL) { delete run.checks[id]; delete run.timers[id]; delete run.skipped?.[id]; }
     run.dive = dive;
   }
-  goTo(run, dive === 'now' ? FINAL[0] : SECURE, now);
+  goTo(run, dive === 'now' ? FINAL[0] : 'summary', now);
 }
 
 export function startTimer(run: Run, id: string, now: number) { run.timers[id] = { startedAt: now }; }

@@ -27,7 +27,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 - Where each stopwatch sits, bar for pressure, three sensors by default (adjustable).
 - The checkboxes at 2, 3A, 4, 5B, 9C, 10D and 12B. Their labels are not part of the page.
 - Being in the background for 60 seconds or more counts as a pause.
-- Changing the dive decision clears confirmations in the newly chosen branch.
+- Steps 15–20 are optional. After step 14 the diver either ends the checklist or goes on to them. A list ended there counts as complete, and the summary and history say that steps 15–20 were left out. The page's instruction for not diving right away is shown next to that choice, without a confirmation of its own.
 
 ## Development
 

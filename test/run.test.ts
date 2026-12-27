@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
 import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
-import { OK, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, type Run } from '../src/run';
+import { OK, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, withoutFinal, type Run } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -69,11 +69,22 @@ describe('przebieg', () => {
     expect(Object.keys(r.checks).sort()).toEqual(POINTS.map((p) => p.point.id).sort());
     expect(isComplete(r)).toBe(true);
   });
-  it('po odłożeniu nurkowania kroki 15–20 trzeba potwierdzić od nowa', () => {
+  it('kroki 15–20 są opcjonalne, a po powrocie do nich trzeba je potwierdzić od nowa', () => {
     const r = fresh(); decide(r, 'now', 1); confirm(r, 1); expect(r.checks['15']).toBeTruthy();
-    decide(r, 'later', 2); confirm(r, 2); expect(r.pos).toBe('summary');
+    decide(r, 'end', 2); expect(r.pos).toBe('summary'); expect(missing(r)).not.toContain('15');
     decide(r, 'now', 3);
     expect(r.checks['15']).toBeUndefined(); expect(missing(r)).toContain('15'); expect(r.pos).toBe('15');
+  });
+  it('lista zakończona po kroku 14 jest kompletna', () => {
+    const r = fresh(); goTo(r, '1', 1);
+    while (r.pos !== 'decision') done(r, 1);
+    expect(isComplete(r)).toBe(false);
+    decide(r, 'end', 2);
+    expect(isComplete(r)).toBe(true); expect(skipped(r)).toEqual([]); expect(withoutFinal(r)).toBe(true);
+  });
+  it('otwarta lista ze starszej wersji nadal ma punkt zabezpieczenia', () => {
+    const r = fresh(); r.dive = 'later'; r.pos = 'secure'; confirm(r, 1);
+    expect(r.pos).toBe('summary'); expect(r.checks.secure).toBeTruthy();
   });
   it('stoper nie blokuje przejścia, ale zapisuje krótszy czas', () => {
     const r = fresh(); goTo(r, '6D', 0); startTimer(r, '6D', 1000); confirm(r, 13000);
