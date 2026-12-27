@@ -6,7 +6,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 ## What it does
 
 - 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. Points with checkboxes or readings (2, 3A, 4, 5B, 9C, 10D, 12B) unlock "Wykonane" only after the boxes are ticked or all values are given. Any point can be skipped and revisited; skipped points are flagged in the list.
-- Optional stopwatches on 5B, 6D, 7C, 12B (printed minimum) and 14C (no printed time). They never block the next step. A short or unused one is listed in the summary.
+- Optional stopwatches on 5B, 6D, 7C, 12B (counting down the printed minimum) and 14C (counting up, no printed time). They never block the next step. A short or unused one is listed in the summary.
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
 - Settings (gear icon): the diver's own maximum scrubber time, asked for on first launch and used in every checklist. The app never suggests a value.
