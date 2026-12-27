@@ -41,6 +41,8 @@ export interface Settings {
   keepAwake?: boolean;
   /** Maksymalny czas scrubbera w minutach, podany przez nurka. Brak = aplikacja musi o niego zapytać. */
   scrubberMax?: number;
+  /** Ulubione lokalizacje, alfabetycznie. */
+  places?: string[];
 }
 
 export const emptyDB = (): DB => ({ v: 1, active: null, history: [], settings: { sensors: 3, name: '' } });
@@ -174,6 +176,12 @@ export function setScrubberMax(db: DB, min: number) {
   db.settings.scrubberMax = min;
   if (db.active) db.active.values.scrubTotal = { v: String(min) };
 }
+export function addPlace(db: DB, name: string) {
+  const place = name.trim(), all = db.settings.places ?? [];
+  if (!place || all.some((p) => p.toLowerCase() === place.toLowerCase())) return;
+  db.settings.places = [...all, place].sort((a, b) => a.localeCompare(b, 'pl'));
+}
+export function removePlace(db: DB, name: string) { db.settings.places = db.settings.places?.filter((p) => p !== name); }
 export function removeEntry(db: DB, id: string) { db.history = db.history.filter((r) => r.id !== id); }
 
 export function recordedValues(run: Run) {

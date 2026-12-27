@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
 import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
-import { OK, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, withoutFinal, type Run } from '../src/run';
+import { OK, addPlace, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, withoutFinal, type Run } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -85,6 +85,12 @@ describe('przebieg', () => {
   it('otwarta lista ze starszej wersji nadal ma punkt zabezpieczenia', () => {
     const r = fresh(); r.dive = 'later'; r.pos = 'secure'; confirm(r, 1);
     expect(r.pos).toBe('summary'); expect(r.checks.secure).toBeTruthy();
+  });
+  it('ulubione lokalizacje: bez pustych i powtórzeń, alfabetycznie', () => {
+    const db = emptyDB();
+    for (const p of [' Zakrzówek ', 'Hel', 'hel', ' ', 'Łeba']) addPlace(db, p);
+    expect(db.settings.places).toEqual(['Hel', 'Łeba', 'Zakrzówek']);
+    removePlace(db, 'Łeba'); expect(db.settings.places).toEqual(['Hel', 'Zakrzówek']);
   });
   it('stoper nie blokuje przejścia, ale zapisuje krótszy czas', () => {
     const r = fresh(); goTo(r, '6D', 0); startTimer(r, '6D', 1000); confirm(r, 13000);

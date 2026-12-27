@@ -7,11 +7,12 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 
 - 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. Points with checkboxes or readings (2, 3A, 4, 5B, 9C, 10D, 12B) unlock "Wykonane" only after the boxes are ticked or all values are given. Any point can be skipped and revisited; skipped points are flagged in the list.
 - Optional stopwatches on 5B, 6D, 7C, 12B (printed minimum) and 14C (no printed time). They never block the next step. A short or unused one is listed in the summary.
-- Pause, or just close the app: progress is saved on the device after every change.
+- "Strona główna" pauses the checklist, and so does closing the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
 - Settings (gear icon): the diver's own maximum scrubber time, asked for on first launch and used in every checklist. The app never suggests a value.
 - Picker wheels click quietly while turning and vibrate where the system allows it. Choosing a new scrubber sets its used time to 0 and greys the field out.
 - The dive location is filled in from the phone's position, or typed. To get a name, the app sends the position, rounded to about 100 m, to [BigDataCloud](https://www.bigdatacloud.com/docs/api/free-reverse-geocode-to-city-api) from the phone. This is the only data that leaves the device. Offline, the app writes the coordinates instead.
+- Favourite locations are saved in Settings and picked from a list in the checklist details. Settings also has a reset that deletes every checklist and setting, after a confirmation.
 - The last 20 checklists, stored on the device only. Swipe an entry left to delete it. Deleting the home screen icon can delete them.
 - Dark colours by default, with a sun/moon button for light.
 - Every checklist card fits an iPhone screen without scrolling (checked at SE, mini and standard sizes with three sensors). Warnings and notes can add some scrolling on the smallest ones.
@@ -21,7 +22,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 
 - `src/checklist.ts` holds the source wording verbatim. Never fix, shorten or complete it from memory.
 - What the page leaves open goes in `gap` and is shown as "Nieokreślone w źródle".
-- After any change to the wording, run `npm run verify-source -- path/to/checklist.pdf` (needs `pdftotext`). The PDF is not in the repository.
+- After any change to the wording, run `npm run verify-source -- path/to/checklist.pdf` (needs `pdftotext`). The PDF is not in the repository. `public/oryginal.png` is a picture of its page, shown in the app as the original.
 
 ## Choices made by the app, not by the page
 

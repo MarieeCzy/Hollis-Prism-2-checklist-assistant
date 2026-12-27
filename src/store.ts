@@ -23,6 +23,12 @@ export function update(fn: (db: DB) => void) {
   markSeen();
   listener();
 }
+/** Nieodwracalne: usuwa listy, historię i ustawienia, także kopie nieczytelnych danych. */
+export function resetAll() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('prism2.')) localStorage.removeItem(k); } catch { /* zgłasza save() */ }
+  db = emptyDB();
+  update(() => {});
+}
 export function markSeen() {
   try { localStorage.setItem(SEEN, String(Date.now())); } catch { /* zgłasza save() */ }
 }
