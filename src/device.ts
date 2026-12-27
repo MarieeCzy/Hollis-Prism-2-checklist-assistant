@@ -65,6 +65,21 @@ export function beep() {
   }
 }
 
+/** Ciche dwa tony potwierdzenia, coraz wyższe. */
+export function checkSound() {
+  if (!audio) return;
+  const at = audio.currentTime;
+  for (const [i, hz] of [660, 990].entries()) {
+    const t = at + i * 0.07, o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + 0.13);
+  }
+}
+
 let clicked = 0;
 /** Cichy klik rolki. Przy szybkim obrocie nie częściej niż co 25 ms. */
 function clickSound() {
