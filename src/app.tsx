@@ -6,6 +6,7 @@ import {
 import { DoneButton, Mark, SwipeRow, TimeWheels, WheelField } from './controls';
 import { beep, useOffline, useTheme, useWakeLock } from './device';
 import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum, showValue, time } from './numbers';
+import { OriginalButton } from './original';
 import { PhotoReader } from './photo';
 import { findPlace } from './place';
 import {
@@ -139,6 +140,7 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
         </section>
       : <button class={run ? '' : 'primary'} onClick={() => (run ? setAsking(true) : start())}>Nowa lista</button>}
     <button onClick={() => open({ name: 'history' })}>Historia ({db.history.length})</button>
+    <OriginalButton />
     {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
     <footer>
       <p>{{ checking: 'Przygotowuję tryb offline…', ready: 'Działa offline.', unavailable: 'Tryb offline jest tu niedostępny.' }[offline]}</p>
@@ -247,7 +249,7 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
 
   return <div class="run">
     <nav class="top">
-      <button onClick={onPause}>Pauza</button>
+      <button class="home-link" onClick={onPause}>Strona<br />główna</button>
       <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
       <AwakeButton {...toggles} />
       <ThemeButton {...toggles} />
@@ -522,6 +524,7 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
   return <div class="run">
     <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span></nav>
     <main class="overview">
+      <OriginalButton class="original-link" />
       {skipped(run).length > 0 && <p class="warn">Pominięte punkty: {skipped(run).length}. Stuknij punkt, aby do niego wrócić.</p>}
       <ul>
       <Item id="header" text="Dane listy" />

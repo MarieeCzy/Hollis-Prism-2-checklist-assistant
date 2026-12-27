@@ -146,10 +146,11 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
 .chips button { width: auto; min-height: 48px; }
 .overview { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
 .overview ul { display: grid; gap: 2px; }
+.overview .original-link { min-height: 44px; margin-bottom: 8px; }
 .overview h2 { padding: 16px 8px 4px; }
 .overview .note { padding: 0 8px; }
-.overview button { background: none; box-shadow: none; display: grid; grid-template-columns: 24px 1fr; gap: 8px; text-align: left; font-weight: 400; border-color: transparent; min-height: 48px; padding: 8px; }
-.overview button[aria-current] { border-color: var(--act); }
+.overview li button { background: none; box-shadow: none; display: grid; grid-template-columns: 24px 1fr; gap: 8px; text-align: left; font-weight: 400; border-color: transparent; min-height: 48px; padding: 8px; }
+.overview li button[aria-current] { border-color: var(--act); }
 .mark { width: 22px; height: 22px; border-radius: 50%; background: var(--warn); color: #000; font-weight: 700; line-height: 22px; text-align: center; font-size: .95rem; }
 .skipped { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 8px; background: var(--warn); color: #000; font-style: normal; font-weight: 700; font-size: .8rem; }
 .top .list { position: relative; }
@@ -163,6 +164,12 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
 .sheet { position: fixed; inset: 0; z-index: 2; background: var(--bg); overflow-y: auto; }
 .sheet > div { max-width: 560px; margin: auto; display: grid; gap: 14px; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
+.original { display: flex; flex-direction: column; overflow: hidden; }
+.original > .top { flex: none; }
+.original > .top button { min-width: 48px; }
+.original > div { max-width: none; width: 100%; margin: 0; padding: 0 0 env(safe-area-inset-bottom); display: block; flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+.original img { display: block; max-width: none; height: auto; background: #fff; }
+.top .home-link { font-size: .82rem; line-height: 1.1; }
 .sheet canvas { width: auto; max-width: 100%; max-height: 55dvh; margin: auto; touch-action: none; border-radius: var(--r); }
 .review { border-radius: var(--r); display: grid; grid-template-columns: 1fr 150px; gap: 12px; align-items: center; padding: 8px; border: 2px solid transparent; }
 .review.focus { border-color: var(--act); }
