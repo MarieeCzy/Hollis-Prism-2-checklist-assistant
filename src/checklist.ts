@@ -156,7 +156,7 @@ export const POINT_BY_ID = new Map(POINTS.map((x) => [x.point.id, x]));
 export function posName(pos: string): string {
   const p = POINT_BY_ID.get(pos);
   if (p) return `Krok ${p.step.n}${p.point.letter ? ` ${p.point.letter}` : ''}`;
-  return { header: 'Dane listy', decision: 'Decyzja o nurkowaniu', secure: 'Zabezpieczenie urządzenia', summary: 'Podsumowanie' }[pos] ?? pos;
+  return { header: 'Dane listy', decision: 'Wybór po kroku 14', secure: 'Zabezpieczenie urządzenia', summary: 'Podsumowanie' }[pos] ?? pos;
 }
 
 export function allFields(sensors: number): { where: string; field: Field }[] {

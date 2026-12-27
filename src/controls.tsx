@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { tick } from './device';
+import { checkSound, tick } from './device';
 import { hm } from './numbers';
 
 const FILL_MS = 380;
@@ -16,6 +16,7 @@ export function DoneButton({ class: cls = '', blocked, onDone, children }: { cla
   const go = () => {
     if (going || Date.now() - born.current < GUARD_MS) return;
     setGoing(true);
+    checkSound();
     timer.current = window.setTimeout(onDone, FILL_MS);
   };
   return <button class={`primary done ${cls} ${going ? 'going' : ''}`} style={{ '--fill': `${FILL_MS}ms` }} disabled={!!blocked} onClick={go}>
@@ -84,7 +85,7 @@ export function WheelField({ kind, label, value, start = 0, disabled, onChange }
 }
 
 export function Mark({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
-  return <label class="mark-row"><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} /><span>{children}</span></label>;
+  return <label class="mark-row"><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => { if (e.currentTarget.checked) checkSound(); onChange(e.currentTarget.checked); }} /><span>{children}</span></label>;
 }
 
 const OPEN = -84;

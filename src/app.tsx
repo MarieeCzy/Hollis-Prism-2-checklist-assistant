@@ -7,9 +7,10 @@ import { DoneButton, Mark, SwipeRow, TimeWheels, WheelField } from './controls';
 import { beep, useOffline, useTheme, useWakeLock } from './device';
 import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum, showValue, time } from './numbers';
 import { PhotoReader } from './photo';
+import { findPlace } from './place';
 import {
   HISTORY_LIMIT, OK, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, type Run,
+  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, withoutFinal, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update } from './store';
 
@@ -90,6 +91,7 @@ const SUN = 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17
 const MOON = 'M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z';
 const GEAR = 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1.1z';
 const TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3';
+const PIN = 'M12 21s7-6.3 7-11.5a7 7 0 1 0-14 0C5 14.7 12 21 12 21M12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5';
 const PHONE = 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2';
 
 /** Ikona pokazuje układ, na który przełączy dotknięcie. */
@@ -180,6 +182,7 @@ function Settings({ onBack, toggles }: { onBack: () => void; toggles: Toggles })
     <label class="row">Nie wygaszaj ekranu
       <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
     </label>
+    <p class="note">Nazwę lokalizacji podaje serwis BigDataCloud. Aplikacja wysyła mu tylko przybliżone położenie, z dokładnością do około 100 m.</p>
     <button class="quiet" onClick={onBack}>Wróć</button>
   </main>;
 }
@@ -365,13 +368,34 @@ function HeaderCard({ run }: { run: Run }) {
   return <>
     <h1>Dane listy <small>(opcjonalnie)</small></h1>
     <div class="grid two">
-    <label class="field wide">{SOURCE.name.replace(':', '')}<input value={run.header.name} autoComplete="name" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
+    <label class="field wide">Imię<input value={run.header.name} autoComplete="given-name" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
     <label class="field wide">{SOURCE.date.replace(':', '')}<input type="date" value={run.header.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
+    <PlaceField run={run} />
     </div>
     <Choice label={SOURCE.before} value={run.header.before} options={[['no', SOURCE.no], ['yes', SOURCE.yes]]} onPick={(before) => set({ before })} />
     <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(kind) => update((d) => setScrubber(d.active!, kind))} />
     <ScrubberTimes run={run} />
   </>;
+}
+
+/** Miejsce ustala się samo raz na listę. Tego, co wpisał nurek, nic nie nadpisuje. */
+function PlaceField({ run }: { run: Run }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const id = run.id;
+  const set = (place: string) => update((d) => { if (d.active?.id === id) d.active.header.place = place; });
+  const locate = async () => {
+    const before = db.active?.header.place ?? '';
+    set(before); setBusy(true); setError('');
+    const r = await findPlace();
+    if ('place' in r && db.active?.id === id && db.active.header.place === before) set(r.place);
+    setError('error' in r ? r.error : ''); setBusy(false);
+  };
+  useEffect(() => { if (run.header.place == null) void locate(); }, []);
+  return <div class="field wide place"><label for="place">Lokalizacja</label>
+    <div><input id="place" value={run.header.place ?? ''} placeholder={busy ? 'Ustalam miejsce…' : error || 'Wpisz miejsce'} autoComplete="off" onInput={(e) => set(e.currentTarget.value)} />
+      <button type="button" class="icon" aria-label="Ustal lokalizację" disabled={busy} onClick={locate}><Icon d={PIN} /></button></div>
+  </div>;
 }
 
 function ScrubberTimes({ run }: { run: Run }) {
@@ -385,18 +409,18 @@ function ScrubberTimes({ run }: { run: Run }) {
     {left != null && (left < 0
       ? <p class="warn">Czas wykorzystany przekracza Twój maksymalny o {hm(-left)}.</p>
       : <p>Pozostało <b>{hm(left)}</b>.</p>)}
-    <Gap>Lista nie podaje limitu czasu scrubbera. Czas całkowity pochodzi z Twoich ustawień.</Gap>
+    <p class="note">Czas całkowity pochodzi z Twoich ustawień, lista go nie podaje.</p>
   </>;
 }
 
 function DecisionCard({ run }: { run: Run }) {
-  const pick = (v: 'now' | 'later') => update((d) => decide(d.active!, v, Date.now()));
+  const pick = (v: 'now' | 'end') => update((d) => decide(d.active!, v, Date.now()));
   return <>
-    <h1>Czy nurkowanie odbędzie się od razu?</h1>
+    <h1>Co dalej?</h1>
     <section class="panel"><p><b>{SOURCE.nowIf}</b><br />{SOURCE.nowDo}</p>
-      <button class={run.dive === 'later' ? '' : 'primary'} onClick={() => pick('now')}>Tak, od razu</button></section>
+      <button class="primary" onClick={() => pick('now')}>Przejdź do czynności kontrolnych <small>opcjonalne, kroki 15–20</small></button></section>
     <section class="panel"><p><b>{SOURCE.laterIf}</b><br />{SOURCE.laterDo}</p>
-      <button class={run.dive === 'later' ? 'primary' : ''} onClick={() => pick('later')}>Nie, później</button></section>
+      <button onClick={() => pick('end')}>Zakończ checklistę <small>bez kroków 15–20</small></button></section>
     {run.header.before && <p class="note">W danych listy zaznaczono: {SOURCE.before} {run.header.before === 'yes' ? SOURCE.yes : SOURCE.no}.</p>}
   </>;
 }
@@ -405,16 +429,17 @@ function Summary({ run, onPause, onFinished }: { run: Run; onPause: () => void; 
   const left = missing(run);
   const total = toConfirm(run).length;
   return <>
-    <h1>{left.length ? 'Lista niepełna' : run.dive === 'later' ? 'Urządzenie zabezpieczone' : 'Wszystkie punkty potwierdzone'}</h1>
+    <h1>{left.length ? 'Lista niepełna' : 'Lista kompletna'}</h1>
     <p>Potwierdzono {total - left.length} z {total}.</p>
     {left.length > 0 && <><p>Bez potwierdzenia:</p><div class="chips">
       {left.map((id) => <button key={id} onClick={() => update((d) => goTo(d.active!, id, Date.now()))}>{posName(id)}</button>)}
     </div></>}
     <Issues run={run} />
-    {run.dive === 'later' && <>
+    {withoutFinal(run) && <>
+      <p class="note"><b>Pominięto kroki 15–20:</b> czynności kontrolne przed rozpoczęciem nurkowania.</p>
       <Gap>Lista nie podaje, które testy powtórzyć, jeśli nurkowanie odbędzie się później.</Gap>
       <button onClick={onPause}>Wstrzymaj do czasu nurkowania</button>
-      <button onClick={() => update((d) => decide(d.active!, 'now', Date.now()))}>Nurkuję teraz, przejdź do kroku 15</button>
+      <button onClick={() => update((d) => decide(d.active!, 'now', Date.now()))}>Przejdź jednak do kroków 15–20</button>
     </>}
     <button class={left.length ? '' : 'primary'} onClick={() => { const id = run.id; update((d) => finish(d, Date.now())); onFinished(id); }}>
       {left.length ? 'Zakończ jako niepełną' : 'Zakończ i zapisz w historii'}
@@ -465,9 +490,9 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
       <ul>
       <Item id="header" text="Dane listy" />
       {block(false)}
-      <Item id="decision" text="Decyzja o nurkowaniu" />
+      <Item id="decision" text="Zakończenie lub kroki 15–20" />
       {run.dive === 'later' && <Item id={SECURE} text="Zabezpieczenie urządzenia" />}
-      <li><h2>{SOURCE.finalTitle}</h2>{run.dive !== 'now' && <p class="note">Dostępne po wyborze „Tak, od razu”.</p>}</li>
+      <li><h2>{SOURCE.finalTitle}</h2>{run.dive !== 'now' && <p class="note">Opcjonalne. Wybierzesz je po kroku 14.</p>}</li>
       {block(true)}
       {run.dive && <Item id="summary" text="Podsumowanie" />}
     </ul></main>
@@ -476,7 +501,7 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
 
 /* ---------- Historia ---------- */
 
-const status = (r: Run) => !isComplete(r) ? 'Niepełna' : r.dive === 'later' ? 'Pełna, bez nurkowania od razu' : 'Pełna';
+const status = (r: Run) => !isComplete(r) ? 'Niepełna' : withoutFinal(r) ? 'Pełna, bez kroków 15–20' : 'Pełna';
 
 function History({ onBack, open }: { onBack: () => void; open: (id: string) => void }) {
   return <main class="page">
@@ -486,7 +511,7 @@ function History({ onBack, open }: { onBack: () => void; open: (id: string) => v
     {db.history.length > 0 && <p class="note">Przesuń wpis w lewo, aby go usunąć.</p>}
     {db.history.map((r) => <SwipeRow key={r.id} icon={<Icon d={TRASH} />} deleteLabel={`Usuń wpis ${dateTime(r.startedAt)}`} onDelete={() => update((d) => removeEntry(d, r.id))}>
       <button class="entry" onClick={() => open(r.id)}>
-        <b>{dateTime(r.startedAt)}</b><span>{status(r)}{issues(r).length > 0 && `, uwagi: ${issues(r).length}`}</span>
+        <b>{dateTime(r.startedAt)}{r.header.place && `, ${r.header.place}`}</b><span>{status(r)}{issues(r).length > 0 && `, uwagi: ${issues(r).length}`}</span>
       </button>
     </SwipeRow>)}
     <button class="quiet" onClick={onBack}>Wróć</button>
@@ -504,13 +529,15 @@ function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
     <dl>
       <Row k="Początek">{dateTime(run.startedAt)}</Row>
       <Row k="Koniec">{run.endedAt ? dateTime(run.endedAt) : ''}</Row>
-      {run.header.name && <Row k="Imię i nazwisko">{run.header.name}</Row>}
+      {run.header.name && <Row k="Imię">{run.header.name}</Row>}
       {run.header.date && <Row k="Data">{run.header.date}</Row>}
+      {run.header.place && <Row k="Lokalizacja">{run.header.place}</Row>}
       {run.header.before && <Row k="Bezpośrednio przed nurkowaniem">{run.header.before === 'yes' ? SOURCE.yes : SOURCE.no}</Row>}
       {run.header.scrubber && <Row k="Scrubber">{run.header.scrubber === 'new' ? SOURCE.scrubberNew : SOURCE.scrubberUsed}</Row>}
       <Row k="Potwierdzono">{toConfirm(run).length - left.length} z {toConfirm(run).length}</Row>
     </dl>
-    {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Decyzja o nurkowaniu nie została podjęta, kroków 15–20 nie rozpoczęto'}.</p>}
+    {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Listę przerwano przed wyborem po kroku 14, kroków 15–20 nie rozpoczęto'}.</p>}
+    {withoutFinal(run) && <p>Pominięto kroki 15–20: czynności kontrolne przed rozpoczęciem nurkowania.</p>}
     <Issues run={run} />
     {recordedValues(run).length > 0 && <><h2>Wartości</h2><dl>{recordedValues(run).map(({ where, field }) =>
       <Row key={field.key} k={`${where}, ${field.label}`}>{showValue(field, run.values[field.key].v)}{run.values[field.key].photo && ' (ze zdjęcia)'}</Row>)}</dl></>}

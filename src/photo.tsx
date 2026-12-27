@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ValueInput } from './app';
 import type { Field } from './checklist';
+import { checkSound } from './device';
 import { checkValue } from './numbers';
 import { readNumbers, type Rect } from './ocr';
 
@@ -101,7 +102,7 @@ export function PhotoReader({ fields, onSave, onClose }: { fields: Field[]; onSa
       {fields.map((f) => <div key={f.key} class={`review ${focus === f.key ? 'focus' : ''}`}>
         <ValueInput field={f} value={vals[f.key] ?? ''} onInput={(v) => set(f.key, v)} onFocus={() => setFocus(f.key)} />
         <label class="agree"><input type="checkbox" checked={!!ok[f.key]} disabled={['empty', 'invalid'].includes(checkValue(f, vals[f.key]))}
-          onChange={(e) => { const c = e.currentTarget.checked; setOk((o) => ({ ...o, [f.key]: c })); }} /> Zgadza się</label>
+          onChange={(e) => { const c = e.currentTarget.checked; if (c) checkSound(); setOk((o) => ({ ...o, [f.key]: c })); }} /> Zgadza się</label>
       </div>)}
       <button class="primary" disabled={!chosen.length} onClick={() => onSave(Object.fromEntries(chosen.map((f) => [f.key, vals[f.key].trim()])))}>
         Zapisz zgodne ({chosen.length})
