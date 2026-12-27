@@ -39,6 +39,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 button:disabled { opacity: .45; cursor: default; }
 .primary { background: var(--act-fill); border-color: transparent; box-shadow: var(--edge), 0 8px 22px rgb(235 0 12 / .28); color: #fff; min-height: 58px; font-size: 1.15rem; }
 .primary:active { opacity: .88; }
+.primary.confirmed { background: #12874a; box-shadow: var(--edge), 0 8px 22px rgb(18 135 74 / .3); }
 .primary.danger { background: var(--warn); box-shadow: var(--edge), 0 8px 22px rgb(255 180 0 / .3); color: #000; }
 .quiet { border-color: transparent; background: none; box-shadow: none; }
 .link { border: 0; box-shadow: none; width: auto; padding: 0; min-height: 40px; align-self: flex-start; text-decoration: underline var(--act) 2px; text-underline-offset: 4px; background: none; }
@@ -135,6 +136,11 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
 
 .place { grid-column: 1 / -1; }
 .place > div { display: grid; grid-template-columns: 1fr 44px; gap: 8px; }
+.place > .pick { grid-template-columns: 1fr 44px 44px; }
+.drop { position: relative; }
+.drop select { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.add { display: grid; grid-template-columns: 1fr 100px; gap: 10px; align-items: center; }
+.name { min-width: 0; overflow-wrap: anywhere; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { width: auto; min-height: 48px; }

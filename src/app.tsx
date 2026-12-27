@@ -9,10 +9,10 @@ import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum
 import { PhotoReader } from './photo';
 import { findPlace } from './place';
 import {
-  HISTORY_LIMIT, OK, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, withoutFinal, type Run,
+  HISTORY_LIMIT, OK, addPlace, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
+  recordedValues, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, withoutFinal, type Run,
 } from './run';
-import { db, markSeen, saveFailed, update } from './store';
+import { db, markSeen, saveFailed, update, resetAll } from './store';
 
 type View = { name: 'home' | 'resume' | 'run' | 'list' | 'history' | 'settings' } | { name: 'entry'; id: string };
 
@@ -57,7 +57,7 @@ export function App() {
   if (!db.settings.scrubberMax) {
     screen = <Setup />;
   } else if (view.name === 'settings') {
-    screen = <Settings onBack={home} toggles={toggles} />;
+    screen = <Settings onBack={home} onReset={() => { resetAll(); home(); }} toggles={toggles} />;
   } else if (view.name === 'resume' && run) {
     screen = <Resume run={run} onBack={home} onGo={(to) => {
       update((d) => resume(d.active!, Date.now()));
@@ -92,6 +92,7 @@ const MOON = 'M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z';
 const GEAR = 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1.1z';
 const TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3';
 const PIN = 'M12 21s7-6.3 7-11.5a7 7 0 1 0-14 0C5 14.7 12 21 12 21M12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5';
+const DOWN = 'M6 9l6 6 6-6';
 const PHONE = 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2';
 
 /** Ikona pokazuje układ, na który przełączy dotknięcie. */
@@ -170,7 +171,33 @@ function Setup() {
   </main>;
 }
 
-function Settings({ onBack, toggles }: { onBack: () => void; toggles: Toggles }) {
+function Favourites() {
+  const [name, setName] = useState('');
+  const places = db.settings.places ?? [];
+  return <section class="panel">
+    <h2>Ulubione lokalizacje</h2>
+    {places.length === 0 && <p class="note">Zapisane miejsca wybierzesz z listy w danych listy.</p>}
+    {places.map((p) => <div class="row" key={p}><span class="name">{p}</span>
+      <button type="button" class="icon" aria-label={`Usuń lokalizację ${p}`} onClick={() => update((d) => removePlace(d, p))}><Icon d={TRASH} /></button></div>)}
+    <form class="add" onSubmit={(e) => { e.preventDefault(); update((d) => addPlace(d, name)); setName(''); }}>
+      <div class="field"><input aria-label="Nowa ulubiona lokalizacja" placeholder="Nazwa miejsca" value={name} autoComplete="off" onInput={(e) => setName(e.currentTarget.value)} /></div>
+      <button disabled={!name.trim()}>Dodaj</button>
+    </form>
+  </section>;
+}
+
+function Reset({ onReset }: { onReset: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button onClick={() => setAsking(true)}>Zresetuj do ustawień początkowych</button>;
+  return <section class="panel" role="alertdialog" aria-label="Reset aplikacji">
+    <h2>Usunąć wszystkie dane?</h2>
+    <p>Znikną wszystkie listy{db.active && ', także wstrzymana'} i cała historia, maks. czas scrubbera, imię, ulubione lokalizacje i pozostałe ustawienia. Tego nie da się cofnąć.</p>
+    <button class="primary danger" onClick={onReset}>Usuń wszystko</button>
+    <button onClick={() => setAsking(false)}>Anuluj</button>
+  </section>;
+}
+
+function Settings({ onBack, onReset, toggles }: { onBack: () => void; onReset: () => void; toggles: Toggles }) {
   return <main class="page">
     <h1>Ustawienia</h1>
     <ScrubberMax save="Zapisz" />
@@ -182,7 +209,9 @@ function Settings({ onBack, toggles }: { onBack: () => void; toggles: Toggles })
     <label class="row">Nie wygaszaj ekranu
       <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
     </label>
+    <Favourites />
     <p class="note">Nazwę lokalizacji podaje serwis BigDataCloud. Aplikacja wysyła mu tylko przybliżone położenie, z dokładnością do około 100 m.</p>
+    <Reset onReset={onReset} />
     <button class="quiet" onClick={onBack}>Wróć</button>
   </main>;
 }
@@ -246,7 +275,7 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
   if (check) return <div class="actions">
-    <button key={`${run.pos}:next`} class="primary" aria-label="Dalej" onClick={() => go(1)}>Dalej
+    <button key={`${run.pos}:next`} class={`primary ${check.outOfRange ? 'danger' : 'confirmed'}`} aria-label="Dalej" onClick={() => go(1)}>Dalej
       <small>potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</small></button>
     <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
   </div>;
@@ -392,9 +421,16 @@ function PlaceField({ run }: { run: Run }) {
     setError('error' in r ? r.error : ''); setBusy(false);
   };
   useEffect(() => { if (run.header.place == null) void locate(); }, []);
+  const places = db.settings.places ?? [];
   return <div class="field wide place"><label for="place">Lokalizacja</label>
-    <div><input id="place" value={run.header.place ?? ''} placeholder={busy ? 'Ustalam miejsce…' : error || 'Wpisz miejsce'} autoComplete="off" onInput={(e) => set(e.currentTarget.value)} />
-      <button type="button" class="icon" aria-label="Ustal lokalizację" disabled={busy} onClick={locate}><Icon d={PIN} /></button></div>
+    <div class={places.length ? 'pick' : ''}><input id="place" value={run.header.place ?? ''} placeholder={busy ? 'Ustalam miejsce…' : error || 'Wpisz miejsce'} autoComplete="off" onInput={(e) => set(e.currentTarget.value)} />
+      <button type="button" class="icon" aria-label="Ustal lokalizację" disabled={busy} onClick={locate}><Icon d={PIN} /></button>
+      {/* Systemowa lista wyboru, położona na ikonie. */}
+      {places.length > 0 && <span class="button icon drop"><Icon d={DOWN} />
+        <select aria-label="Wybierz ulubioną lokalizację" value="" onChange={(e) => { if (e.currentTarget.value) set(e.currentTarget.value); e.currentTarget.value = ''; }}>
+          <option value="" disabled>Ulubione lokalizacje</option>
+          {places.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select></span>}</div>
   </div>;
 }
 

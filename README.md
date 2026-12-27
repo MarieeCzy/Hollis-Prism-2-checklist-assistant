@@ -12,6 +12,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 - Settings (gear icon): the diver's own maximum scrubber time, asked for on first launch and used in every checklist. The app never suggests a value.
 - Picker wheels click quietly while turning and vibrate where the system allows it. Choosing a new scrubber sets its used time to 0 and greys the field out.
 - The dive location is filled in from the phone's position, or typed. To get a name, the app sends the position, rounded to about 100 m, to [BigDataCloud](https://www.bigdatacloud.com/docs/api/free-reverse-geocode-to-city-api) from the phone. This is the only data that leaves the device. Offline, the app writes the coordinates instead.
+- Favourite locations are saved in Settings and picked from a list in the checklist details. Settings also has a reset that deletes every checklist and setting, after a confirmation.
 - The last 20 checklists, stored on the device only. Swipe an entry left to delete it. Deleting the home screen icon can delete them.
 - Dark colours by default, with a sun/moon button for light.
 - Every checklist card fits an iPhone screen without scrolling (checked at SE, mini and standard sizes with three sensors). Warnings and notes can add some scrolling on the smallest ones.
