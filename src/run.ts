@@ -23,6 +23,8 @@ export interface Run {
   /** Punkty minięte bez potwierdzenia. Brak pola w listach ze starszej wersji. */
   skipped?: Record<string, true>;
   values: Record<string, { v: string; photo?: boolean }>;
+  /** Znaczniki aplikacji: `${punkt}:${klucz}`. Brak pola w listach ze starszej wersji. */
+  marks?: Record<string, true>;
   notes: Record<string, string>;
   timers: Record<string, TimerRec>;
   pauses: Pause[];
@@ -83,7 +85,38 @@ export function move(run: Run, by: 1 | -1, now: number) {
 export function outOfRange(run: Run, id: string): boolean {
   return (POINT_BY_ID.get(id)?.point.fields?.(run.sensors) ?? []).some((f) => checkValue(f, run.values[f.key]?.v) === 'out');
 }
+export const OK = 'ok';
+export const marked = (run: Run, id: string, key: string) => !!run.marks?.[`${id}:${key}`];
+/** Czego brakuje do potwierdzenia punktu; null, gdy można potwierdzić. */
+export function blocker(run: Run, id: string): string | null {
+  const p = POINT_BY_ID.get(id)?.point;
+  if (p?.marks && !p.marks.every((m) => marked(run, id, m.key))) return p.marks.length > 1 ? 'zaznacz oba pola' : 'najpierw zaznacz pole';
+  if (p?.okMark && !marked(run, id, OK)
+    && !p.fields!(run.sensors).every((f) => ['ok', 'out'].includes(checkValue(f, run.values[f.key]?.v)))) return 'zaznacz pole lub podaj wszystkie wartości';
+  return null;
+}
+/** Po zmianie danych potwierdzenie zostaje tylko wtedy, gdy nadal jest nimi poparte. */
+function recheck(run: Run, id: string) {
+  const c = run.checks[id];
+  if (c && (blocker(run, id) || outOfRange(run, id) !== !!c.outOfRange)) delete run.checks[id];
+}
+export function setMark(run: Run, id: string, key: string, on: boolean) {
+  if (on) (run.marks ??= {})[`${id}:${key}`] = true; else delete run.marks?.[`${id}:${key}`];
+  recheck(run, id);
+}
+export function setValue(run: Run, key: string, v: string | null, photo = false) {
+  if (v == null) delete run.values[key]; else run.values[key] = { v, ...(photo && { photo }) };
+  recheck(run, run.pos);
+}
+/** Nowy scrubber zaczyna od zera. Zmiana na używany usuwa to automatyczne zero. */
+export function setScrubber(run: Run, kind?: 'new' | 'used') {
+  run.header.scrubber = kind;
+  if (kind === 'new') run.values.scrubUsed = { v: '0' };
+  else if (run.values.scrubUsed?.v === '0') delete run.values.scrubUsed;
+}
+
 export function confirm(run: Run, now: number) {
+  if (blocker(run, run.pos)) return;
   run.checks[run.pos] = { at: now, ...(outOfRange(run, run.pos) && { outOfRange: true }) };
   move(run, 1, now);
 }

@@ -1,35 +1,25 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { fmtNum, hm } from './numbers';
+import { tick } from './device';
+import { hm } from './numbers';
 
-export const HOLD_MS = 1500;
+const FILL_MS = 380;
+/** Drugie z szybkich stuknięć nie może potwierdzić kolejnego punktu. */
+const GUARD_MS = 300;
 
-/** Działa dopiero po nieprzerwanym przytrzymaniu. Puszczenie wcześniej niczego nie zmienia. */
-export function HoldButton({ class: cls = '', onDone, children }: { class?: string; onDone: () => void; children: ComponentChildren }) {
-  const [down, setDown] = useState(false);
-  const timer = useRef<number | null>(null);
-  const done = useRef(onDone);
-  done.current = onDone;
-  const stop = () => {
-    if (timer.current != null) clearTimeout(timer.current);
-    timer.current = null;
-    setDown(false);
+/** Zwykłe dotknięcie: przycisk szybko wypełnia się zielenią i dopiero wtedy działa. */
+export function DoneButton({ class: cls = '', blocked, onDone, children }: { class?: string; blocked?: string; onDone: () => void; children: ComponentChildren }) {
+  const [going, setGoing] = useState(false);
+  const timer = useRef(0);
+  const born = useRef(Date.now());
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const go = () => {
+    if (going || Date.now() - born.current < GUARD_MS) return;
+    setGoing(true);
+    timer.current = window.setTimeout(onDone, FILL_MS);
   };
-  const start = () => {
-    if (timer.current != null) return;
-    setDown(true);
-    timer.current = window.setTimeout(() => { stop(); done.current(); }, HOLD_MS);
-  };
-  useEffect(() => {
-    document.addEventListener('visibilitychange', stop);
-    return () => { document.removeEventListener('visibilitychange', stop); if (timer.current != null) clearTimeout(timer.current); };
-  }, []);
-  const isKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
-  return <button class={`primary hold ${cls} ${down ? 'down' : ''}`} style={{ '--hold': `${HOLD_MS}ms` }}
-    onPointerDown={(e) => { if (e.isPrimary && e.button === 0) start(); }} onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}
-    onKeyDown={(e) => { if (isKey(e)) { e.preventDefault(); if (!e.repeat) start(); } }} onKeyUp={(e) => { if (isKey(e)) stop(); }} onBlur={stop}
-    onContextMenu={(e) => e.preventDefault()}>
-    <span>{children}<small>{down ? 'trzymaj…' : `przytrzymaj ${fmtNum(HOLD_MS / 1000)} s`}</small></span>
+  return <button class={`primary done ${cls} ${going ? 'going' : ''}`} style={{ '--fill': `${FILL_MS}ms` }} disabled={!!blocked} onClick={go}>
+    <span>{children}{blocked && <small>{blocked}</small>}</span>
   </button>;
 }
 
@@ -38,17 +28,18 @@ const ROW = 40;
 function Wheel({ label, unit, count, value, onPick }: { label: string; unit: string; count: number; value: number; onPick: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const settle = useRef(0);
+  const last = useRef(value);
   useLayoutEffect(() => { box.current!.scrollTop = value * ROW; }, []);
   useEffect(() => () => clearTimeout(settle.current), []);
   const at = () => Math.min(count - 1, Math.max(0, Math.round(box.current!.scrollTop / ROW)));
   const to = (n: number) => box.current!.scrollTo({ top: Math.min(count - 1, Math.max(0, n)) * ROW, behavior: 'smooth' });
   return <div class="wheel">
     <div ref={box} tabIndex={0} role="spinbutton" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={count - 1} aria-valuetext={`${value} ${unit}`}
-      onScroll={() => { const n = at(); if (n !== value) onPick(n); clearTimeout(settle.current); settle.current = window.setTimeout(() => { if (box.current) onPick(at()); }, 120); }}
+      onScroll={() => { const n = at(); if (n !== last.current) { last.current = n; tick(); onPick(n); } clearTimeout(settle.current); settle.current = window.setTimeout(() => { if (box.current) onPick(at()); }, 120); }}
       onKeyDown={(e) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); to(value + d); } }}>
       {Array.from({ length: count }, (_, n) => <div key={n} class={n === value ? 'on' : ''} onClick={() => to(n)}>{n}</div>)}
     </div>
-    <span>{unit}</span>
+    {unit && <span>{unit}</span>}
   </div>;
 }
 
@@ -62,21 +53,38 @@ export function TimeWheels({ value, onChange }: { value: number; onChange: (min:
   </div>;
 }
 
-/** Pole czasu, które zamiast klawiatury otwiera rolki. */
-export function TimeField({ label, value, onChange }: { label: string; value: number | null; onChange: (min: number | null) => void }) {
+/** Ciśnienie 0–399 bar, osobna rolka na każdą cyfrę. */
+export function BarWheels({ value, onChange }: { value: number; onChange: (bar: number) => void }) {
+  const cur = useRef([Math.floor(value / 100), Math.floor(value / 10) % 10, value % 10]);
+  const pick = (i: number, n: number) => { cur.current[i] = n; const [a, b, c] = cur.current; onChange(a * 100 + b * 10 + c); };
+  return <div class="wheels bar">
+    {['Setki', 'Dziesiątki', 'Jedności'].map((label, i) => <Wheel key={label} label={label} unit={i === 2 ? 'bar' : ''} count={i ? 10 : 4} value={cur.current[i]} onPick={(n) => pick(i, n)} />)}
+  </div>;
+}
+
+/** Pole, które zamiast klawiatury otwiera rolki. */
+export function WheelField({ kind, label, value, start = 0, disabled, onChange }: {
+  kind: 'time' | 'bar'; label: string; value: number | null; start?: number; disabled?: boolean; onChange: (n: number | null) => void;
+}) {
   const [draft, setDraft] = useState<number | null>(null);
+  const show = kind === 'time' ? hm : (n: number) => `${n} bar`;
+  const Wheels = kind === 'time' ? TimeWheels : BarWheels;
   const close = () => setDraft(null);
   return <div class="field">{label}
-    <button class="value" aria-label={`${label}: ${value == null ? 'wybierz' : hm(value)}`} onClick={() => setDraft(value ?? 0)}>{value == null ? 'Wybierz' : hm(value)}</button>
+    <button class="value" disabled={disabled} aria-label={`${label}: ${value == null ? 'wybierz' : show(value)}`} onClick={() => setDraft(value ?? start)}>{value == null ? 'Wybierz' : show(value)}</button>
     {draft != null && <div class="overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="dialog" role="dialog" aria-modal="true" aria-label={label}>
         <h2>{label}</h2>
-        <TimeWheels value={draft} onChange={setDraft} />
-        <button class="primary" onClick={() => { onChange(draft); close(); }}>Zapisz: {hm(draft)}</button>
+        <Wheels value={draft} onChange={setDraft} />
+        <button class="primary" onClick={() => { onChange(draft); close(); }}>Zapisz: {show(draft)}</button>
         <div class="pair"><button onClick={close}>Anuluj</button>{value != null && <button onClick={() => { onChange(null); close(); }}>Wyczyść</button>}</div>
       </div>
     </div>}
   </div>;
+}
+
+export function Mark({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
+  return <label class="mark-row"><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} /><span>{children}</span></label>;
 }
 
 const OPEN = -84;

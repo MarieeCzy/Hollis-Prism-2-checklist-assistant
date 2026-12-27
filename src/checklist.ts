@@ -14,6 +14,10 @@ export interface Point {
    *  wholeStep: źródło podaje czas dla całego kroku, a miejsce stopera wybrała aplikacja. */
   timer?: { min: number | null; wholeStep?: true };
   fields?: (sensors: number) => Field[];
+  /** Znaczniki aplikacji (nie z PDF). Wszystkie są potrzebne do potwierdzenia punktu. */
+  marks?: { key: string; label: string }[];
+  /** Znacznik aplikacji zastępujący wpisanie wartości: potrzebny jest on albo komplet wartości. */
+  okMark?: string;
 }
 export interface Step { n: number; title: string; hint?: string; points: Point[]; final?: boolean }
 
@@ -60,17 +64,20 @@ export const STEPS: Step[] = [
   step(1, 'Lista kontrolna w zakresie montażu wykonana', [], {}, {
     gap: 'Lista montażowa nie jest częścią tego dokumentu ani aplikacji. Tutaj potwierdzasz tylko, że została wykonana.',
   }),
-  step(2, 'Zamontowanie zanalizowanych i oznaczonych butli z gazem'),
+  step(2, 'Zamontowanie zanalizowanych i oznaczonych butli z gazem', [], {}, {
+    marks: [{ key: 'o2', label: 'Butla tlenowa: zanalizowano i oznaczono' }, { key: 'dil', label: 'Butla z diluentem: zanalizowano i oznaczono' }],
+  }),
   step(3, 'Włączenie handsetu.', [
-    ['A', 'Sprawdzenie odczytów czujnika tlenu mV dla powietrza – 3 naciśnięcia prawego przycisku (zakres dopuszczalny: 8,5 mV do 14 mV – zmienić w razie potrzeby)', { fields: sensorFields('air', 8.5, 14) }],
+    ['A', 'Sprawdzenie odczytów czujnika tlenu mV dla powietrza – 3 naciśnięcia prawego przycisku (zakres dopuszczalny: 8,5 mV do 14 mV – zmienić w razie potrzeby)', { fields: sensorFields('air', 8.5, 14), okMark: 'Wskazania w zakresie' }],
     ['B', 'Zmienić na wartość zadaną 0,19'],
   ]),
   step(4, 'Włączenie wyświetlacza przeziernego (HUD) – kontrola stanu baterii', [], {}, {
     gap: 'Lista nie podaje dopuszczalnego stanu baterii HUD.',
+    marks: [{ key: 'hud', label: 'Bateria w normie' }],
   }),
   step(5, 'Test szczelności układu tlenu', [
     ['A', 'Powoli otworzyć zawór tlenu, podnosząc ciśnienie w przewodach, zamknąć zawór'],
-    ['B', 'Obserwować manometr tlenu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('o2p'), gap: DROP_GAP }],
+    ['B', 'Obserwować manometr tlenu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('o2p'), okMark: 'Wartości w normie', gap: DROP_GAP }],
     ['C', 'Powoli otworzyć zawór tlenu'],
   ], { hint: '(przytrzymać przez co najmniej 30 sekund)' }),
   step(6, 'Test podciśnienia', [
@@ -95,7 +102,7 @@ export const STEPS: Step[] = [
   step(9, 'Kalibracja handsetu i wyświetlacza HUD:', [
     ['A', 'Menu – kalibracja (2 x „menu” – lewy przycisk)', { label: 'Komputer nadgarstkowy handset:' }],
     ['B', 'Nacisnąć dwukrotnie prawy przycisk „select” („wybierz”), aby przeprowadzić kalibrację', { label: 'Komputer nadgarstkowy handset:' }],
-    ['C', 'Sprawdzić odczyty mV w O2 (zakres dopuszczalny: 40,6 mV – 66,9 mV)', { label: 'Komputer nadgarstkowy handset:', fields: sensorFields('oxy', 40.6, 66.9) }],
+    ['C', 'Sprawdzić odczyty mV w O2 (zakres dopuszczalny: 40,6 mV – 66,9 mV)', { label: 'Komputer nadgarstkowy handset:', fields: sensorFields('oxy', 40.6, 66.9), okMark: 'Wskazania w zakresie' }],
     ['D', '2 naciśnięcia na przełącznik HUD – nacisnąć i przytrzymać, aby potwierdzić', { label: 'HUD:' }],
   ]),
   step(10, 'Kontrola baterii handsetu i solenoidu', [
@@ -103,6 +110,7 @@ export const STEPS: Step[] = [
     ['B', 'Uruchomienie solenoidu, weryfikacja wtrysku O2'],
     ['C', 'Zmiana wartości zadanej na 0,19'],
     ['D', 'Sprawdzenie baterii handsetu i solenoidu [wartość dopuszczalna: Ext V V ≥ 7 / Int V ≥ 3,18] (8 X „select” („wybierz”) – prawy przycisk)', {
+      okMark: 'Wartości w normie',
       fields: () => [
         { key: 'ext', label: 'Ext V', unit: 'V', min: 7 },
         { key: 'int', label: 'Int V', unit: 'V', min: 3.18 },
@@ -112,7 +120,7 @@ export const STEPS: Step[] = [
   step(11, 'Zamontowanie pokrywy'),
   step(12, 'Test szczelności układu diluentu', [
     ['A', 'Otworzyć zawór diluentu – podnieść ciśnienie w przewodach – zamknąć zawór'],
-    ['B', 'Obserwować manometr diluentu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('dilp'), gap: DROP_GAP }],
+    ['B', 'Obserwować manometr diluentu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('dilp'), okMark: 'Wartości w normie', gap: DROP_GAP }],
     ['C', 'Otworzyć butlę z diluentem'],
   ], { hint: '(przytrzymać przez co najmniej 30 sekund)' }),
   step(13, 'Kontrola ADV i BCD', [

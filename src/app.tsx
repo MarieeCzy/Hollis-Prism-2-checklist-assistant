@@ -1,15 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
+  POINTS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
-import { HoldButton, SwipeRow, TimeField, TimeWheels } from './controls';
-import { beep, unlockSound, useOffline, useTheme, useWakeLock } from './device';
-import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, showValue, time } from './numbers';
+import { DoneButton, Mark, SwipeRow, TimeWheels, WheelField } from './controls';
+import { beep, useOffline, useTheme, useWakeLock } from './device';
+import { checkValue, clock, dateTime, duration, hm, isoDate, limitText, parseNum, showValue, time } from './numbers';
 import { PhotoReader } from './photo';
 import {
-  HISTORY_LIMIT, confirm, decide, finish, goTo, isComplete, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, resume, scrubber, sequence, setScrubberMax, skipped, startTimer, stopTimer, toConfirm, wasSkipped, type Run,
+  HISTORY_LIMIT, OK, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
+  recordedValues, removeEntry, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, startTimer, stopTimer, toConfirm, wasSkipped, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update } from './store';
 
@@ -252,7 +252,7 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
     {bad && override && <p class="warn">Wpisana wartość jest poza zakresem z listy. Potwierdzić mimo to?</p>}
     {bad && !override
       ? <button key={`${run.pos}:warn`} class="primary danger" onClick={() => setOverride(true)}>Wykonane</button>
-      : <HoldButton key={`${run.pos}:hold`} class={bad ? 'danger' : ''} onDone={() => update((d) => confirm(d.active!, Date.now()))}>{bad ? 'Potwierdź mimo to' : 'Wykonane'}</HoldButton>}
+      : <DoneButton key={`${run.pos}:done`} class={bad ? 'danger' : ''} blocked={blocker(run, run.pos) ?? undefined} onDone={() => update((d) => confirm(d.active!, Date.now()))}>{bad ? 'Potwierdź mimo to' : 'Wykonane'}</DoneButton>}
     <div class="pair">{back}<button onClick={() => go(1)}>Pomiń na razie</button></div>
   </div>;
 }
@@ -277,7 +277,8 @@ function PointCard({ run }: { run: Run }) {
       : <h1>{title}</h1>}
     {point.timer && <Timer run={run} point={point} />}
     {point.gap && <Gap>{point.gap}</Gap>}
-    {point.fields && <Fields run={run} fields={point.fields(run.sensors)} />}
+    {point.marks?.map((m) => <Mark key={m.key} checked={marked(run, point.id, m.key)} onChange={(on) => update((d) => setMark(d.active!, point.id, m.key, on))}>{m.label}</Mark>)}
+    {point.fields && <Fields run={run} point={point} fields={point.fields(run.sensors)} />}
     <Note key={point.id} run={run} id={point.id} />
   </>;
 }
@@ -307,7 +308,7 @@ function Timer({ run, point }: { run: Run; point: Point }) {
     if (running && reached && !beeped.current) { beeped.current = true; beep(); }
   }, [running, reached]);
   const start = () => {
-    unlockSound(); beeped.current = false;
+    beeped.current = false;
     const at = Date.now(); setNow(at);
     update((d) => startTimer(d.active!, point.id, at));
   };
@@ -321,25 +322,32 @@ function Timer({ run, point }: { run: Run; point: Point }) {
   </section>;
 }
 
-function Fields({ run, fields }: { run: Run; fields: Field[] }) {
+function Fields({ run, point, fields }: { run: Run; point: Point; fields: Field[] }) {
   const [photo, setPhoto] = useState(false);
+  const ok = marked(run, point.id, OK);
+  const bar = fields[0].unit === 'bar';
+  const num = (f?: Field) => (f ? parseNum(run.values[f.key]?.v ?? '') : null);
+  const set = (key: string, v: string | null) => update((d) => setValue(d.active!, key, v));
   return <section class="fields">
-    <div class="row"><h2>Wartości <small>(opcjonalnie)</small></h2>
-      <button class="small" onClick={() => setPhoto(true)}>Ze zdjęcia</button></div>
-    <div class="grid">{fields.map((f) => <ValueInput key={f.key} field={f} value={run.values[f.key]?.v ?? ''}
-      onInput={(v) => update((d) => { d.active!.values[f.key] = { v }; })} />)}</div>
+    {/* Wpisana wartość poza zakresem i znacznik „w zakresie” wykluczają się. */}
+    <Mark checked={ok} disabled={!ok && outOfRange(run, point.id)} onChange={(on) => update((d) => setMark(d.active!, point.id, OK, on))}>{point.okMark}</Mark>
+    <div class="row"><h2>lub podaj wartości</h2>
+      {!bar && <button class="small" disabled={ok} onClick={() => setPhoto(true)}>Ze zdjęcia</button>}</div>
+    <div class={ok ? 'grid off' : 'grid'}>{fields.map((f, i) => bar
+      ? <WheelField key={f.key} kind="bar" label={f.label} value={num(f)} start={num(fields[i - 1]) ?? 0} disabled={ok} onChange={(v) => set(f.key, v == null ? null : String(v))} />
+      : <ValueInput key={f.key} field={f} value={run.values[f.key]?.v ?? ''} disabled={ok} onInput={(v) => set(f.key, v)} />)}</div>
     {photo && <PhotoReader fields={fields} onClose={() => setPhoto(false)} onSave={(vals) => {
-      update((d) => { for (const [k, v] of Object.entries(vals)) d.active!.values[k] = { v, photo: true }; });
+      update((d) => { for (const [k, v] of Object.entries(vals)) setValue(d.active!, k, v, true); });
       setPhoto(false);
     }} />}
   </section>;
 }
 
-export function ValueInput({ field, value, onInput, onFocus }: { field: Field; value: string; onInput: (v: string) => void; onFocus?: () => void }) {
+export function ValueInput({ field, value, disabled, onInput, onFocus }: { field: Field; value: string; disabled?: boolean; onInput: (v: string) => void; onFocus?: () => void }) {
   const state = checkValue(field, value);
   const limits = limitText(field);
   return <label class={`field ${state}`}>{field.label}, {field.unit}
-    <input type="text" inputMode="decimal" autoComplete="off" value={value} onFocus={onFocus} onInput={(e) => onInput(e.currentTarget.value)} />
+    <input type="text" inputMode="decimal" autoComplete="off" value={value} disabled={disabled} onFocus={onFocus} onInput={(e) => onInput(e.currentTarget.value)} />
     {state === 'out' ? <small role="alert">Poza zakresem {limits}</small>
       : state === 'invalid' ? <small role="alert">To nie jest liczba</small>
       : limits && <small>{limits}</small>}
@@ -361,17 +369,18 @@ function HeaderCard({ run }: { run: Run }) {
     <label class="field wide">{SOURCE.date.replace(':', '')}<input type="date" value={run.header.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
     </div>
     <Choice label={SOURCE.before} value={run.header.before} options={[['no', SOURCE.no], ['yes', SOURCE.yes]]} onPick={(before) => set({ before })} />
-    <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(scrubber) => set({ scrubber })} />
+    <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(kind) => update((d) => setScrubber(d.active!, kind))} />
     <ScrubberTimes run={run} />
   </>;
 }
 
 function ScrubberTimes({ run }: { run: Run }) {
   const { total, used, left } = scrubber(run);
+  const fresh = run.header.scrubber === 'new' && used === 0;
   return <>
     <div class="grid two even">
       <div class="field">{SOURCE.total}<output class="value">{total == null ? 'brak' : hm(total)}</output></div>
-      <TimeField label="Czas wykorzystany" value={used} onChange={(v) => update((d) => { if (v == null) delete d.active!.values.scrubUsed; else d.active!.values.scrubUsed = { v: String(v) }; })} />
+      <WheelField kind="time" label="Czas wykorzystany" value={used} disabled={fresh} onChange={(v) => update((d) => setValue(d.active!, 'scrubUsed', v == null ? null : String(v)))} />
     </div>
     {left != null && (left < 0
       ? <p class="warn">Czas wykorzystany przekracza Twój maksymalny o {hm(-left)}.</p>
@@ -487,6 +496,8 @@ function History({ onBack, open }: { onBack: () => void; open: (id: string) => v
 function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
   const left = missing(run);
   const notes = Object.entries(run.notes).filter(([, n]) => n.trim());
+  const marks = POINTS.flatMap(({ point: p }) => [...(p.marks ?? []), ...(p.okMark ? [{ key: OK, label: p.okMark }] : [])]
+    .filter((m) => marked(run, p.id, m.key)).map((m) => [p.id, m.label]));
   const Row = ({ k, children }: { k: string; children: ComponentChildren }) => <><dt>{k}</dt><dd>{children}</dd></>;
   return <main class="page">
     <h1>{status(run)}</h1>
@@ -503,6 +514,7 @@ function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
     <Issues run={run} />
     {recordedValues(run).length > 0 && <><h2>Wartości</h2><dl>{recordedValues(run).map(({ where, field }) =>
       <Row key={field.key} k={`${where}, ${field.label}`}>{showValue(field, run.values[field.key].v)}{run.values[field.key].photo && ' (ze zdjęcia)'}</Row>)}</dl></>}
+    {marks.length > 0 && <><h2>Znaczniki</h2><dl>{marks.map(([id, label]) => <Row key={id + label} k={posName(id)}>{label}</Row>)}</dl></>}
     {Object.keys(run.timers).length > 0 && <><h2>Stopery</h2><dl>{Object.entries(run.timers).map(([id, t]) =>
       <Row key={id} k={posName(id)}>{clock(t.elapsed ?? 0)}{t.interrupted && ', przerwany'}{t.background && ', aplikacja była w tle'}</Row>)}</dl></>}
     {run.pauses.length > 0 && <><h2>Przerwy</h2><dl>{run.pauses.map((p) =>
