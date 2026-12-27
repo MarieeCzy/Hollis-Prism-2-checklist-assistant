@@ -10,12 +10,14 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
 - The last 20 checklists, stored on the device only. Deleting the home screen icon can delete them.
-- Works offline after the first load. The screen stays on during a checklist (Home Screen apps need iOS 18.4 or newer).
+- Dark colours by default, with a sun/moon button for light.
+- Every checklist card fits an iPhone screen without scrolling (checked at SE, mini and standard sizes with three sensors). Warnings and notes can add some scrolling on the smallest ones.
+- Works offline after the first load. The screen stays on while the app is open, with a switch to turn that off (Home Screen apps need iOS 18.4 or newer).
 
 ## Safety rules for changes
 
 - `src/checklist.ts` holds the source wording verbatim. Never fix, shorten or complete it from memory.
-- What the page leaves open goes in `gap` and is shown as "Nieokreślone w źródle". The app's own remarks go in `appNote`.
+- What the page leaves open goes in `gap` and is shown as "Nieokreślone w źródle".
 - After any change to the wording, run `npm run verify-source -- path/to/checklist.pdf` (needs `pdftotext`). The PDF is not in the repository.
 
 ## Choices made by the app, not by the page

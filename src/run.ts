@@ -25,7 +25,15 @@ export interface Run {
   timers: Record<string, TimerRec>;
   pauses: Pause[];
 }
-export interface DB { v: 1; active: Run | null; history: Run[]; settings: { sensors: number; name: string } }
+export interface DB { v: 1; active: Run | null; history: Run[]; settings: Settings }
+export interface Settings {
+  sensors: number;
+  name: string;
+  /** Brak wyboru = ciemny. */
+  theme?: 'light' | 'dark';
+  /** Brak wyboru = blokada wygaszania włączona. */
+  keepAwake?: boolean;
+}
 
 export const emptyDB = (): DB => ({ v: 1, active: null, history: [], settings: { sensors: 3, name: '' } });
 

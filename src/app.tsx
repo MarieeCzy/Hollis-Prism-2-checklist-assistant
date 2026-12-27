@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   HEADER_FIELDS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
 } from './checklist';
-import { beep, unlockSound, useOffline, useWakeLock } from './device';
+import { beep, unlockSound, useOffline, useTheme, useWakeLock } from './device';
 import { checkValue, clock, dateTime, duration, isoDate, limitText, time } from './numbers';
 import { PhotoReader } from './photo';
 import {
@@ -21,7 +21,10 @@ export function App() {
   const [view, setView] = useState<View>({ name: 'home' });
   const [away, setAway] = useState<number | null>(null);
   const inRun = view.name === 'run' || view.name === 'list';
-  const awake = useWakeLock(inRun);
+  const keepAwake = db.settings.keepAwake !== false;
+  const awake = useWakeLock(keepAwake);
+  const theme = useTheme(db.settings.theme);
+  const toggles = { theme, keepAwake, awake };
   const run = db.active;
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function App() {
   } else if (inRun && run) {
     screen = view.name === 'list'
       ? <Overview run={run} onClose={() => setView({ name: 'run' })} />
-      : <RunScreen run={run} awake={awake} away={away} clearAway={() => setAway(null)} onPause={pauseNow}
+      : <RunScreen run={run} toggles={toggles} away={away} clearAway={() => setAway(null)} onPause={pauseNow}
           onList={() => setView({ name: 'list' })} onFinished={(id) => { setAway(null); setView({ name: 'entry', id }); }} />;
   } else if (view.name === 'history') {
     screen = <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
@@ -65,7 +68,7 @@ export function App() {
     const entry = db.history.find((r) => r.id === view.id);
     screen = entry ? <Entry run={entry} onBack={() => setView({ name: 'history' })} /> : <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
   } else {
-    screen = <Home open={setView} />;
+    screen = <Home open={setView} toggles={toggles} />;
   }
   return <>
     {saveFailed && <p class="alert" role="alert">Nie udało się zapisać postępu na urządzeniu. Nie zamykaj aplikacji i zwolnij miejsce w pamięci.</p>}
@@ -73,9 +76,30 @@ export function App() {
   </>;
 }
 
+/* ---------- Przełączniki ---------- */
+
+interface Toggles { theme: 'light' | 'dark'; keepAwake: boolean; awake: boolean }
+
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const SUN = 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+const MOON = 'M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z';
+const PHONE = 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2';
+
+/** Ikona pokazuje układ, na który przełączy dotknięcie. */
+function ThemeButton({ theme }: Toggles) {
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return <button class="icon" aria-label={next === 'dark' ? 'Włącz ciemny układ' : 'Włącz jasny układ'}
+    onClick={() => update((d) => { d.settings.theme = next; })}><Icon d={next === 'dark' ? MOON : SUN} /></button>;
+}
+const setAwake = (on: boolean) => update((d) => { d.settings.keepAwake = on; });
+/** Bursztynowa ikona: opcja jest włączona, ale system nie przyznał blokady. */
+function AwakeButton({ keepAwake, awake }: Toggles) {
+  return <button class={keepAwake && !awake ? 'icon refused' : 'icon'} aria-label="Nie wygaszaj ekranu" aria-pressed={keepAwake} onClick={() => setAwake(!keepAwake)}>
+    <Icon d={keepAwake ? PHONE : `${PHONE}M3 3l18 18`} /></button>;
+}
 /* ---------- Ekran główny ---------- */
 
-function Home({ open }: { open: (v: View) => void }) {
+function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) {
   const run = db.active;
   const [asking, setAsking] = useState(false);
   const { offline, update: hasUpdate, applyUpdate } = useOffline();
@@ -86,8 +110,10 @@ function Home({ open }: { open: (v: View) => void }) {
   };
   return <main class="page home">
     <header>
-      <h1>Prism 2</h1>
-      <p class="sub">Lista kontrolna, poziom 2</p>
+      <img src="./icons/logo.png" alt="Hollis Rebreathers" width="720" height="270" />
+      <ThemeButton {...toggles} />
+      <div><h1>Hollis Prism 2</h1>
+        <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
     {run && <section class="panel">
       <h2>Wstrzymana lista</h2>
@@ -106,6 +132,9 @@ function Home({ open }: { open: (v: View) => void }) {
       <select value={db.settings.sensors} onChange={(e) => { const n = Number(e.currentTarget.value); update((d) => { d.settings.sensors = n; if (d.active) d.active.sensors = n; }); }}>
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
+    </label>
+    <label class="row">Nie wygaszaj ekranu
+      <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
     </label>
     {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
     <footer>
@@ -133,8 +162,8 @@ function Resume({ run, onBack, onGo }: { run: Run; onBack: () => void; onGo: (to
 
 /* ---------- Karty listy ---------- */
 
-function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }: {
-  run: Run; awake: boolean; away: number | null; clearAway: () => void;
+function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished }: {
+  run: Run; toggles: Toggles; away: number | null; clearAway: () => void;
   onPause: () => void; onList: () => void; onFinished: (id: string) => void;
 }) {
   const ids = toConfirm(run);
@@ -147,7 +176,9 @@ function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }:
   return <div class="run">
     <nav class="top">
       <button onClick={onPause}>Pauza</button>
-      <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : posName(run.pos)}</span>
+      <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
+      <AwakeButton {...toggles} />
+      <ThemeButton {...toggles} />
       <button onClick={onList}>Lista</button>
     </nav>
     <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
@@ -158,8 +189,7 @@ function RunScreen({ run, awake, away, clearAway, onPause, onList, onFinished }:
         : run.pos === SECURE ? <><p class="step">{SOURCE.laterIf}</p><h1>{SOURCE.laterDo}</h1></>
         : run.pos === 'summary' ? <Summary run={run} onPause={onPause} onFinished={onFinished} />
         : entry && <PointCard run={run} />}
-      {!awake && <p class="wake">Ekran może zgasnąć. Ustaw w iPhonie: Ustawienia, Ekran i jasność, Autoblokada, Nigdy.</p>}
-    </main>
+      </main>
     <Actions run={run} go={go} />
   </div>;
 }
@@ -173,9 +203,9 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
   if (check) return <div class="actions">
-    <p class="confirmed">Potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</p>
-    <button class="primary" onClick={() => go(1)}>Dalej</button>
-    <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })}>Cofnij potwierdzenie</button></div>
+    <button class="primary" aria-label="Dalej" onClick={() => go(1)}>Dalej
+      <small>potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</small></button>
+    <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
   </div>;
   const bad = outOfRange(run, run.pos);
   return <div class="actions">
@@ -207,9 +237,8 @@ function PointCard({ run }: { run: Run }) {
       : <h1>{title}</h1>}
     {point.timer && <Timer run={run} point={point} />}
     {point.gap && <Gap>{point.gap}</Gap>}
-    {point.appNote && <p class="note">{point.appNote}</p>}
     {point.fields && <Fields run={run} fields={point.fields(run.sensors)} />}
-    <Note run={run} id={point.id} />
+    <Note key={point.id} run={run} id={point.id} />
   </>;
 }
 
@@ -244,7 +273,7 @@ function Timer({ run, point }: { run: Run; point: Point }) {
   };
   return <section class={`timer ${reached ? 'reached' : ''}`}>
     <output>{clock(elapsed)}</output>
-    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}` : `z minimum ${clock(min)}`}
+    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}` : `z minimum ${clock(min)}`}{point.timer!.wholeStep && ' dla całego kroku'}
       {t?.interrupted && ', przerwany'}{t?.background && ', aplikacja była w tle'}</p>
     {running
       ? <button onClick={() => update((d) => stopTimer(d.active!, point.id, Date.now()))}>Stop</button>
@@ -255,10 +284,10 @@ function Timer({ run, point }: { run: Run; point: Point }) {
 function Fields({ run, fields }: { run: Run; fields: Field[] }) {
   const [photo, setPhoto] = useState(false);
   return <section class="fields">
-    <h2>Wartości <small>(opcjonalnie)</small></h2>
+    <div class="row"><h2>Wartości <small>(opcjonalnie)</small></h2>
+      <button class="small" onClick={() => setPhoto(true)}>Ze zdjęcia</button></div>
     <div class="grid">{fields.map((f) => <ValueInput key={f.key} field={f} value={run.values[f.key]?.v ?? ''}
       onInput={(v) => update((d) => { d.active!.values[f.key] = { v }; })} />)}</div>
-    <button onClick={() => setPhoto(true)}>Odczytaj ze zdjęcia</button>
     {photo && <PhotoReader fields={fields} onClose={() => setPhoto(false)} onSave={(vals) => {
       update((d) => { for (const [k, v] of Object.entries(vals)) d.active!.values[k] = { v, photo: true }; });
       setPhoto(false);
@@ -286,10 +315,11 @@ function Choice<T extends string>({ label, value, options, onPick }: { label: st
 function HeaderCard({ run }: { run: Run }) {
   const set = (h: Partial<Run['header']>) => update((d) => { Object.assign(d.active!.header, h); if (h.name != null) d.settings.name = h.name; });
   return <>
-    <h1>Dane listy</h1>
-    <p class="note">Wszystkie pola są opcjonalne.</p>
+    <h1>Dane listy <small>(opcjonalnie)</small></h1>
+    <div class="grid two">
     <label class="field wide">{SOURCE.name.replace(':', '')}<input value={run.header.name} autoComplete="name" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
     <label class="field wide">{SOURCE.date.replace(':', '')}<input type="date" value={run.header.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
+    </div>
     <Choice label={SOURCE.before} value={run.header.before} options={[['no', SOURCE.no], ['yes', SOURCE.yes]]} onPick={(before) => set({ before })} />
     <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(scrubber) => set({ scrubber })} />
     <Fields run={run} fields={HEADER_FIELDS} />
@@ -363,7 +393,7 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
     ? <li key={s.n}><h2>{s.n}. {s.title}</h2><ul>{s.points.map((p) => <Item key={p.id} id={p.id} text={<><b>{p.letter}.</b> {chem(p.text)}</>} />)}</ul></li>
     : <Item key={s.n} id={s.points[0].id} text={<b>{s.n}. {s.title}</b>} />);
   return <div class="run">
-    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span><i /></nav>
+    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span></nav>
     <main class="overview"><ul>
       <Item id="header" text="Dane listy" />
       {block(false)}

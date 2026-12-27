@@ -1,6 +1,6 @@
 // Treść listy: dosłownie z PDF (s. 87). Nie poprawiać ani nie uzupełniać z głowy.
 // `npm run verify-source -- <pdf>` porównuje ten plik ze źródłem.
-// Pola `gap` i `appNote` to dopiski aplikacji i tak są pokazywane.
+// Pole `gap` to dopisek aplikacji i tak jest pokazywane.
 
 export interface Field { key: string; label: string; unit: string; min?: number; max?: number }
 export interface Point {
@@ -10,9 +10,9 @@ export interface Point {
   /** Podtytuł drukowany nad punktem (krok 9). */
   label?: string;
   gap?: string;
-  appNote?: string;
-  /** min: drukowany minimalny czas w s; null = stoper bez limitu, bo źródło go nie podaje. */
-  timer?: { min: number | null };
+  /** min: drukowany minimalny czas w s; null = stoper bez limitu, bo źródło go nie podaje.
+   *  wholeStep: źródło podaje czas dla całego kroku, a miejsce stopera wybrała aplikacja. */
+  timer?: { min: number | null; wholeStep?: true };
   fields?: (sensors: number) => Field[];
 }
 export interface Step { n: number; title: string; hint?: string; points: Point[]; final?: boolean }
@@ -23,11 +23,10 @@ const sensorFields = (prefix: string, min: number, max: number) => (count: numbe
   }));
 
 const pressure = (prefix: string) => (): Field[] => [
-  { key: `${prefix}Start`, label: 'Manometr na początku', unit: 'bar' },
-  { key: `${prefix}End`, label: 'Manometr na końcu', unit: 'bar' },
+  { key: `${prefix}Start`, label: 'Manometr: początek', unit: 'bar' },
+  { key: `${prefix}End`, label: 'Manometr: koniec', unit: 'bar' },
 ];
 
-const TIMER_PLACE = 'Lista podaje czas dla całego kroku. Umieszczenie stopera przy tym punkcie to wybór aplikacji.';
 const DROP_GAP = 'Lista nie podaje dopuszczalnego spadku ciśnienia.';
 
 type P = [letter: string, text: string, extra?: Partial<Point>];
@@ -71,7 +70,7 @@ export const STEPS: Step[] = [
   }),
   step(5, 'Test szczelności układu tlenu', [
     ['A', 'Powoli otworzyć zawór tlenu, podnosząc ciśnienie w przewodach, zamknąć zawór'],
-    ['B', 'Obserwować manometr tlenu pod kątem spadku ciśnienia', { timer: { min: 30 }, fields: pressure('o2p'), gap: DROP_GAP, appNote: TIMER_PLACE }],
+    ['B', 'Obserwować manometr tlenu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('o2p'), gap: DROP_GAP }],
     ['C', 'Powoli otworzyć zawór tlenu'],
   ], { hint: '(przytrzymać przez co najmniej 30 sekund)' }),
   step(6, 'Test podciśnienia', [
@@ -113,7 +112,7 @@ export const STEPS: Step[] = [
   step(11, 'Zamontowanie pokrywy'),
   step(12, 'Test szczelności układu diluentu', [
     ['A', 'Otworzyć zawór diluentu – podnieść ciśnienie w przewodach – zamknąć zawór'],
-    ['B', 'Obserwować manometr diluentu pod kątem spadku ciśnienia', { timer: { min: 30 }, fields: pressure('dilp'), gap: DROP_GAP, appNote: TIMER_PLACE }],
+    ['B', 'Obserwować manometr diluentu pod kątem spadku ciśnienia', { timer: { min: 30, wholeStep: true }, fields: pressure('dilp'), gap: DROP_GAP }],
     ['C', 'Otworzyć butlę z diluentem'],
   ], { hint: '(przytrzymać przez co najmniej 30 sekund)' }),
   step(13, 'Kontrola ADV i BCD', [

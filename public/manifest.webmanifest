@@ -1,14 +1,14 @@
 {
-  "name": "Prism 2 – lista kontrolna, poziom 2",
-  "short_name": "Prism 2",
+  "name": "Hollis Prism 2 – lista kontrolna, poziom 2",
+  "short_name": "Hollis Prism 2",
   "lang": "pl",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#323639",
+  "theme_color": "#323639",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
