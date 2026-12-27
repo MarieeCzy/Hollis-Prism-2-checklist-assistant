@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { hm } from './numbers';
+import { fmtNum, hm } from './numbers';
 
-export const HOLD_MS = 3000;
+export const HOLD_MS = 1500;
 
 /** Działa dopiero po nieprzerwanym przytrzymaniu. Puszczenie wcześniej niczego nie zmienia. */
 export function HoldButton({ class: cls = '', onDone, children }: { class?: string; onDone: () => void; children: ComponentChildren }) {
@@ -29,7 +29,7 @@ export function HoldButton({ class: cls = '', onDone, children }: { class?: stri
     onPointerDown={(e) => { if (e.isPrimary && e.button === 0) start(); }} onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}
     onKeyDown={(e) => { if (isKey(e)) { e.preventDefault(); if (!e.repeat) start(); } }} onKeyUp={(e) => { if (isKey(e)) stop(); }} onBlur={stop}
     onContextMenu={(e) => e.preventDefault()}>
-    <span>{children}<small>{down ? 'trzymaj…' : `przytrzymaj ${HOLD_MS / 1000} s`}</small></span>
+    <span>{children}<small>{down ? 'trzymaj…' : `przytrzymaj ${fmtNum(HOLD_MS / 1000)} s`}</small></span>
   </button>;
 }
 

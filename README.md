@@ -5,7 +5,7 @@ It shows the text of one manual page (p. 87). It does not replace the manual or 
 
 ## What it does
 
-- 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. A point is confirmed by holding the button for 3 seconds. Any point can be skipped and revisited; skipped points are flagged in the list.
+- 48 cards: 20 steps, 39 lettered points, the "dive now or later" branch in between. A point is confirmed by holding the button for 1.5 seconds. Any point can be skipped and revisited; skipped points are flagged in the list.
 - Optional stopwatches on 5B, 6D, 7C, 12B (printed minimum) and 14C (no printed time). They never block the next step. A short or unused one is listed in the summary.
 - Pause, or just close the app: progress is saved on the device after every change.
 - Optional values, typed or read from a photo on the device. Only values the diver ticks as matching are saved. Photos are never stored or sent.
