@@ -92,14 +92,11 @@ function ThemeButton({ theme }: Toggles) {
     onClick={() => update((d) => { d.settings.theme = next; })}><Icon d={next === 'dark' ? MOON : SUN} /></button>;
 }
 const setAwake = (on: boolean) => update((d) => { d.settings.keepAwake = on; });
-function AwakeButton({ keepAwake }: Toggles) {
-  return <button class="icon" aria-label="Nie wygaszaj ekranu" aria-pressed={keepAwake} onClick={() => setAwake(!keepAwake)}>
+/** Bursztynowa ikona: opcja jest włączona, ale system nie przyznał blokady. */
+function AwakeButton({ keepAwake, awake }: Toggles) {
+  return <button class={keepAwake && !awake ? 'icon refused' : 'icon'} aria-label="Nie wygaszaj ekranu" aria-pressed={keepAwake} onClick={() => setAwake(!keepAwake)}>
     <Icon d={keepAwake ? PHONE : `${PHONE}M3 3l18 18`} /></button>;
 }
-/** Tylko wtedy, gdy blokada jest włączona, a system jej nie przyznał. */
-const AwakeWarning = ({ keepAwake, awake }: Toggles) => keepAwake && !awake
-  ? <p class="wake">System nie zablokował wygaszania. Ustaw w iPhonie: Ustawienia, Ekran i jasność, Autoblokada, Nigdy.</p> : null;
-
 /* ---------- Ekran główny ---------- */
 
 function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) {
@@ -113,9 +110,10 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
   };
   return <main class="page home">
     <header>
-      <div><h1>Prism 2</h1>
-        <p class="sub">Lista kontrolna, poziom 2</p></div>
+      <img src="./icons/logo.png" alt="Hollis Rebreathers" width="720" height="270" />
       <ThemeButton {...toggles} />
+      <div><h1>Hollis Prism 2</h1>
+        <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
     {run && <section class="panel">
       <h2>Wstrzymana lista</h2>
@@ -138,7 +136,6 @@ function Home({ open, toggles }: { open: (v: View) => void; toggles: Toggles }) 
     <label class="row">Nie wygaszaj ekranu
       <input class="switch" type="checkbox" role="switch" checked={toggles.keepAwake} onChange={(e) => setAwake(e.currentTarget.checked)} />
     </label>
-    <AwakeWarning {...toggles} />
     {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
     <footer>
       <p>{{ checking: 'Przygotowuję tryb offline…', ready: 'Działa offline.', unavailable: 'Tryb offline jest tu niedostępny.' }[offline]}</p>
@@ -179,14 +176,12 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
   return <div class="run">
     <nav class="top">
       <button onClick={onPause}>Pauza</button>
-      <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : posName(run.pos)}</span>
-      <button onClick={onList}>Lista</button>
-    </nav>
-    <div class="status">
-      <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
+      <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
       <AwakeButton {...toggles} />
       <ThemeButton {...toggles} />
-    </div>
+      <button onClick={onList}>Lista</button>
+    </nav>
+    <progress max={ids.length} value={done} aria-label={`Potwierdzono ${done} z ${ids.length}`} />
     {away != null && <p class="alert">Aplikacja była w tle przez {duration(away)}. Lista nie podaje, co powtórzyć po przerwie. <button onClick={clearAway}>OK</button></p>}
     <main class="card" tabIndex={-1} ref={heading} key={run.pos}>
       {run.pos === 'header' ? <HeaderCard run={run} />
@@ -194,8 +189,7 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
         : run.pos === SECURE ? <><p class="step">{SOURCE.laterIf}</p><h1>{SOURCE.laterDo}</h1></>
         : run.pos === 'summary' ? <Summary run={run} onPause={onPause} onFinished={onFinished} />
         : entry && <PointCard run={run} />}
-      <AwakeWarning {...toggles} />
-    </main>
+      </main>
     <Actions run={run} go={go} />
   </div>;
 }
@@ -209,9 +203,9 @@ function Actions({ run, go }: { run: Run; go: (by: 1 | -1) => void }) {
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
   if (check) return <div class="actions">
-    <p class="confirmed">Potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</p>
-    <button class="primary" onClick={() => go(1)}>Dalej</button>
-    <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })}>Cofnij potwierdzenie</button></div>
+    <button class="primary" aria-label="Dalej" onClick={() => go(1)}>Dalej
+      <small>potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</small></button>
+    <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
   </div>;
   const bad = outOfRange(run, run.pos);
   return <div class="actions">
@@ -243,9 +237,8 @@ function PointCard({ run }: { run: Run }) {
       : <h1>{title}</h1>}
     {point.timer && <Timer run={run} point={point} />}
     {point.gap && <Gap>{point.gap}</Gap>}
-    {point.appNote && <p class="note">{point.appNote}</p>}
     {point.fields && <Fields run={run} fields={point.fields(run.sensors)} />}
-    <Note run={run} id={point.id} />
+    <Note key={point.id} run={run} id={point.id} />
   </>;
 }
 
@@ -280,7 +273,7 @@ function Timer({ run, point }: { run: Run; point: Point }) {
   };
   return <section class={`timer ${reached ? 'reached' : ''}`}>
     <output>{clock(elapsed)}</output>
-    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}` : `z minimum ${clock(min)}`}
+    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}` : `z minimum ${clock(min)}`}{point.timer!.wholeStep && ' dla całego kroku'}
       {t?.interrupted && ', przerwany'}{t?.background && ', aplikacja była w tle'}</p>
     {running
       ? <button onClick={() => update((d) => stopTimer(d.active!, point.id, Date.now()))}>Stop</button>
@@ -291,10 +284,10 @@ function Timer({ run, point }: { run: Run; point: Point }) {
 function Fields({ run, fields }: { run: Run; fields: Field[] }) {
   const [photo, setPhoto] = useState(false);
   return <section class="fields">
-    <h2>Wartości <small>(opcjonalnie)</small></h2>
+    <div class="row"><h2>Wartości <small>(opcjonalnie)</small></h2>
+      <button class="small" onClick={() => setPhoto(true)}>Ze zdjęcia</button></div>
     <div class="grid">{fields.map((f) => <ValueInput key={f.key} field={f} value={run.values[f.key]?.v ?? ''}
       onInput={(v) => update((d) => { d.active!.values[f.key] = { v }; })} />)}</div>
-    <button onClick={() => setPhoto(true)}>Odczytaj ze zdjęcia</button>
     {photo && <PhotoReader fields={fields} onClose={() => setPhoto(false)} onSave={(vals) => {
       update((d) => { for (const [k, v] of Object.entries(vals)) d.active!.values[k] = { v, photo: true }; });
       setPhoto(false);
@@ -322,10 +315,11 @@ function Choice<T extends string>({ label, value, options, onPick }: { label: st
 function HeaderCard({ run }: { run: Run }) {
   const set = (h: Partial<Run['header']>) => update((d) => { Object.assign(d.active!.header, h); if (h.name != null) d.settings.name = h.name; });
   return <>
-    <h1>Dane listy</h1>
-    <p class="note">Wszystkie pola są opcjonalne.</p>
+    <h1>Dane listy <small>(opcjonalnie)</small></h1>
+    <div class="grid two">
     <label class="field wide">{SOURCE.name.replace(':', '')}<input value={run.header.name} autoComplete="name" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
     <label class="field wide">{SOURCE.date.replace(':', '')}<input type="date" value={run.header.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
+    </div>
     <Choice label={SOURCE.before} value={run.header.before} options={[['no', SOURCE.no], ['yes', SOURCE.yes]]} onPick={(before) => set({ before })} />
     <Choice label={SOURCE.scrubber} value={run.header.scrubber} options={[['new', SOURCE.scrubberNew], ['used', SOURCE.scrubberUsed]]} onPick={(scrubber) => set({ scrubber })} />
     <Fields run={run} fields={HEADER_FIELDS} />
@@ -399,7 +393,7 @@ function Overview({ run, onClose }: { run: Run; onClose: () => void }) {
     ? <li key={s.n}><h2>{s.n}. {s.title}</h2><ul>{s.points.map((p) => <Item key={p.id} id={p.id} text={<><b>{p.letter}.</b> {chem(p.text)}</>} />)}</ul></li>
     : <Item key={s.n} id={s.points[0].id} text={<b>{s.n}. {s.title}</b>} />);
   return <div class="run">
-    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span><i /></nav>
+    <nav class="top"><button onClick={onClose}>Zamknij</button><span>Wszystkie punkty</span></nav>
     <main class="overview"><ul>
       <Item id="header" text="Dane listy" />
       {block(false)}
