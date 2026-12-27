@@ -123,7 +123,7 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
 .fields { display: grid; gap: 8px; }
 .fields h2 small { color: var(--mute); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; align-items: end; }
-.grid.two { grid-template-columns: 1.3fr 1fr; }
+.grid.two { grid-template-columns: 1fr 1fr; }
 .field { display: grid; gap: 3px; font-weight: 700; font-size: .88rem; min-width: 0; }
 .field input, .field textarea {
   font: inherit; font-size: 1.1rem; width: 100%; min-width: 0; min-height: 44px; padding: 6px 11px; color: inherit; background: var(--field);
@@ -132,6 +132,9 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
 .field small { color: var(--mute); }
 .field.out input, .field.invalid input { border: 3px solid var(--warn); background: var(--warn-soft); }
 .field.out small, .field.invalid small { background: var(--warn); color: #000; border-radius: 10px; font-weight: 700; padding: 3px 8px; }
+
+.place { grid-column: 1 / -1; }
+.place > div { display: grid; grid-template-columns: 1fr 44px; gap: 8px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { width: auto; min-height: 48px; }
@@ -214,6 +217,7 @@ dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 @media (max-height: 700px) {
   .card { padding: 10px 20px; gap: 8px; }
   .gap { padding: 6px 12px; }
+  .card > button:not(.link) { min-height: 44px; }
   .timer { padding: 6px 14px; }
   .fields { gap: 6px; }
   .mark-row { min-height: 44px; padding: 5px 12px; }

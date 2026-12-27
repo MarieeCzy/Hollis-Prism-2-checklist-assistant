@@ -169,7 +169,9 @@ export async function readNumbers(src: HTMLCanvasElement, r: Rect): Promise<stri
     if (!good.length) { out.push(...extractNumbers(texts[0])); continue; }
     // Każdą cyfrę wybiera większość odczytów. Cyfra dużo węższa od pozostałych to zawsze 1.
     const digits = !n.sure ? good[0] : n.digits.map((d, i) => {
-      const votes = good.map((t) => t[i]);
+      const all = good.map((t) => t[i]), wide = all.filter((v) => v !== '1');
+      // W wąskim kroju cyfra pełnej szerokości nie jest jedynką, o ile choć jeden odczyt widzi co innego.
+      const votes = full > 1.2 && shape(d) > widest * 0.85 && wide.length ? wide : all;
       return shape(d) < widest * 0.72 ? '1' : votes.reduce((a, b) => (votes.filter((v) => v === b).length > votes.filter((v) => v === a).length ? b : a));
     }).join('');
     // Przecinek stoi tam, gdzie widać kropkę na zdjęciu, a gdy jest rozmyta, tam, gdzie odczytał ją OCR.

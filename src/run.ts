@@ -17,7 +17,8 @@ export interface Run {
   outcome?: 'finished' | 'aborted';
   pos: string;
   sensors: number;
-  header: { name: string; date: string; before?: 'yes' | 'no'; scrubber?: 'new' | 'used' };
+  /** Brak `place` = aplikacja jeszcze nie próbowała ustalić miejsca. */
+  header: { name: string; date: string; place?: string; before?: 'yes' | 'no'; scrubber?: 'new' | 'used' };
   /** now = kroki 15–20, end = zakończenie po kroku 14. later zostało tylko w listach ze starszej wersji. */
   dive?: 'now' | 'end' | 'later';
   checks: Record<string, { at: number; outOfRange?: boolean }>;
