@@ -356,6 +356,8 @@ function Timer({ run, point }: { run: Run; point: Point }) {
   }, [running]);
   const elapsed = !t ? 0 : (t.elapsed ?? Math.max(0, now - t.startedAt));
   const reached = min != null && elapsed >= min;
+  // Odliczanie w dół; w górę, aby 0:00 pojawiło się dokładnie wtedy, gdy mija minimum.
+  const left = Math.ceil(Math.max(0, (min ?? 0) - elapsed) / 1000) * 1000;
   useEffect(() => {
     if (running && reached && !beeped.current) { beeped.current = true; beep(); }
   }, [running, reached]);
@@ -365,8 +367,9 @@ function Timer({ run, point }: { run: Run; point: Point }) {
     update((d) => startTimer(d.active!, point.id, at));
   };
   return <section class={`timer ${reached ? 'reached' : ''}`}>
-    <output>{clock(elapsed)}</output>
-    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}` : `z minimum ${clock(min)}`}{point.timer!.wholeStep && ' dla całego kroku'}
+    <output>{clock(min == null ? elapsed : left)}</output>
+    <p>{min == null ? 'bez limitu' : reached ? `Minęło ${clock(min)}, łącznie ${clock(elapsed)}`
+      : t && !running ? `zatrzymany po ${clock(elapsed)}` : `minimum${point.timer!.wholeStep ? ' dla całego kroku' : ''}`}
       {t?.interrupted && ', przerwany'}{t?.background && ', aplikacja była w tle'}</p>
     {running
       ? <button onClick={() => update((d) => stopTimer(d.active!, point.id, Date.now()))}>Stop</button>
