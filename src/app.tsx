@@ -296,7 +296,7 @@ function StepSheet({ step, onClose }: { step: Step; onClose: () => void }) {
   }, []);
   // Okienko otwiera się pod palcem po „Wykonane”, więc drugie stuknięcie nie może go od razu zamknąć.
   const close = () => { if (Date.now() - opened.current > 300) onClose(); };
-  return <div class="overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
+  return <div class="overlay center" onClick={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
     <div class="dialog source" role="dialog" aria-modal="true" aria-label={`Krok ${step.n}, wszystkie podpunkty`} tabIndex={-1} ref={box}>
       <div class="paper">
         {step.final && <p class="section">{SOURCE.finalTitle}</p>}
