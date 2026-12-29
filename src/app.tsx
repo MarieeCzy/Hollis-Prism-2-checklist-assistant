@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  POINTS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point,
+  POINTS, POINT_BY_ID, SECURE, SOURCE, STEPS, posName, type Field, type Point, type Step,
 } from './checklist';
 import { DoneButton, Mark, SwipeRow, TimeWheels, WheelField } from './controls';
 import { beep, useOffline, useTheme, useWakeLock } from './device';
@@ -10,8 +10,8 @@ import { OriginalButton } from './original';
 import { PhotoReader } from './photo';
 import { findPlace } from './place';
 import {
-  HISTORY_LIMIT, OK, addPlace, blocker, confirm, decide, finish, goTo, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
-  recordedValues, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, toConfirm, wasSkipped, withoutFinal, type Run,
+  HISTORY_LIMIT, OK, addPlace, blocker, confirm, decide, discard, finish, goTo, introDue, introSeen, isComplete, marked, missing, move, newRun, openPause, outOfRange, pause,
+  recordedValues, removeEntry, removePlace, reopen, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, toConfirm, wasSkipped, withoutFinal, type Run,
 } from './run';
 import { db, markSeen, saveFailed, update, resetAll } from './store';
 
@@ -73,7 +73,8 @@ export function App() {
     screen = <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
   } else if (view.name === 'entry') {
     const entry = db.history.find((r) => r.id === view.id);
-    screen = entry ? <Entry run={entry} onBack={() => setView({ name: 'history' })} /> : <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
+    screen = entry ? <Entry run={entry} onBack={() => setView({ name: 'history' })}
+      onReopen={() => { update((d) => reopen(d, entry.id, Date.now())); setView({ name: 'resume' }); }} /> : <History onBack={home} open={(id) => setView({ name: 'entry', id })} />;
   } else {
     screen = <Home open={setView} onResume={() => (shortPause(run!, Date.now()) ? goOn('run') : setView({ name: 'resume' }))} toggles={toggles} />;
   }
@@ -114,9 +115,10 @@ function Home({ open, onResume, toggles }: { open: (v: View) => void; onResume: 
   const run = db.active;
   const [asking, setAsking] = useState(false);
   const { offline, update: hasUpdate, applyUpdate } = useOffline();
-  const start = () => {
+  const [deleting, setDeleting] = useState(false);
+  const start = (keep: boolean) => {
     const now = Date.now();
-    update((d) => { finish(d, now); d.active = newRun(now, isoDate(now), d.settings); });
+    update((d) => { if (keep) finish(d, now); else discard(d); d.active = newRun(now, isoDate(now), d.settings); });
     open({ name: 'run' });
   };
   return <main class="page home">
@@ -127,18 +129,26 @@ function Home({ open, onResume, toggles }: { open: (v: View) => void; onResume: 
       <div><h1>Hollis Prism 2</h1>
         <p class="sub">Lista kontrolna, poziom 2</p></div>
     </header>
-    {run && <section class="panel paused">
+    {run && deleting && <section class="panel paused" role="alertdialog" aria-label="Usuwanie listy">
+      <h2>Usunąć tę listę?</h2>
+      <p>{run.reopened ? 'Wznowiono ją z historii, więc zniknie także stamtąd.' : 'Nie trafi do historii.'} Tego nie da się cofnąć.</p>
+      <div class="pair"><button onClick={() => setDeleting(false)}>Anuluj</button>
+        <button class="primary" onClick={() => { update(discard); setDeleting(false); }}>Usuń</button></div>
+    </section>}
+    {run && !deleting && !asking && <section class="panel paused">
       <h2>Wstrzymana lista</h2>
       <p>{dateTime(run.startedAt)}<br />Ostatnie miejsce: <b>{posName(run.pos)}</b></p>
-      <button class="primary" onClick={onResume}>Wznów</button>
+      <div class="resume"><button aria-label="Usuń wstrzymaną listę" onClick={() => { setAsking(false); setDeleting(true); }}><Icon d={TRASH} /></button>
+        <button class="primary" onClick={onResume}>Wznów</button></div>
     </section>}
     {asking
       ? <section class="panel" role="alertdialog" aria-label="Nowa lista">
-          <p>Wstrzymana lista zostanie zakończona jako niepełna i trafi do historii.</p>
-          <button class="primary" onClick={start}>Zakończ ją i zacznij nową</button>
+          <p>Co zrobić ze wstrzymaną listą z {dateTime(run!.startedAt)}?</p>
+          <button class="primary" onClick={() => start(true)}>Zapisz w historii i zacznij nową</button>
+          <button onClick={() => start(false)}>Usuń na stałe i zacznij nową</button>
           <button onClick={() => setAsking(false)}>Anuluj</button>
         </section>
-      : <button class={run ? '' : 'primary'} onClick={() => (run ? setAsking(true) : start())}>Nowa lista</button>}
+      : <button class={run ? '' : 'primary'} onClick={() => (run ? (setDeleting(false), setAsking(true)) : start(true))}>Nowa lista</button>}
     <button onClick={() => open({ name: 'history' })}>Historia ({db.history.length})</button>
     <OriginalButton />
     {hasUpdate && <button onClick={applyUpdate}>Zainstaluj nową wersję aplikacji</button>}
@@ -246,8 +256,11 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [run.pos]);
   const go = (by: 1 | -1) => update((d) => move(d.active!, by, Date.now()));
   const entry = POINT_BY_ID.get(run.pos);
+  const [info, setInfo] = useState(false);
+  const letters = !!entry?.point.letter;
+  const closeInfo = () => { update((d) => introSeen(d.active!)); setInfo(false); heading.current?.focus({ preventScroll: true }); };
 
-  return <div class="run">
+  return <div class={letters ? 'run lettered' : 'run'}>
     <nav class="top">
       <button onClick={onPause}>Pauza</button>
       <span>{entry ? `Krok ${entry.step.n} z ${STEPS.length}` : { header: 'Dane', decision: 'Decyzja', summary: 'Koniec' }[run.pos] ?? 'Później'}</span>
@@ -264,11 +277,41 @@ function RunScreen({ run, toggles, away, clearAway, onPause, onList, onFinished 
         : run.pos === 'summary' ? <Summary run={run} onPause={onPause} />
         : entry && <PointCard run={run} />}
       </main>
-    <Actions run={run} go={go} onFinished={onFinished} />
+    <Actions run={run} go={go} onFinished={onFinished}>
+      {letters && <button class="info" aria-label={`Wszystkie podpunkty kroku ${entry!.step.n}`} onClick={() => setInfo(true)}>i</button>}
+    </Actions>
+    {letters && (info || introDue(run)) && <StepSheet key={entry!.step.n} step={entry!.step} onClose={closeInfo} />}
   </div>;
 }
 
-function Actions({ run, go, onFinished }: { run: Run; go: (by: 1 | -1) => void; onFinished: (id: string) => void }) {
+/** Cały krok w układzie z oryginalnej strony: tytuł, dopisek i podpunkty jeden pod drugim. */
+function StepSheet({ step, onClose }: { step: Step; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const opened = useRef(Date.now());
+  useEffect(() => {
+    document.body.classList.add('modal');
+    // Po fokusie karty, który ustawia ekran listy.
+    const t = setTimeout(() => box.current?.focus({ preventScroll: true }));
+    return () => { clearTimeout(t); document.body.classList.remove('modal'); };
+  }, []);
+  // Okienko otwiera się pod palcem po „Wykonane”, więc drugie stuknięcie nie może go od razu zamknąć.
+  const close = () => { if (Date.now() - opened.current > 300) onClose(); };
+  return <div class="overlay center" onClick={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
+    <div class="dialog source" role="dialog" aria-modal="true" aria-label={`Krok ${step.n}, wszystkie podpunkty`} tabIndex={-1} ref={box}>
+      <div class="paper">
+        {step.final && <p class="section">{SOURCE.finalTitle}</p>}
+        <h2><i aria-hidden="true" />{step.n}. {chem(step.title)}</h2>
+        {step.hint && <p class="hint">{step.hint}</p>}
+        <ul>{step.points.map((p, i) => <li key={p.id}>
+          {p.label && p.label !== step.points[i - 1]?.label && <p class="label">{p.label}</p>}
+          <p class="item"><b>{p.letter}.</b><span>{chem(p.text)}</span></p></li>)}</ul>
+      </div>
+      <button class="primary" onClick={close}>Zamknij</button>
+    </div>
+  </div>;
+}
+
+function Actions({ run, go, onFinished, children }: { children?: ComponentChildren; run: Run; go: (by: 1 | -1) => void; onFinished: (id: string) => void }) {
   const [override, setOverride] = useState(false);
   useEffect(() => setOverride(false), [run.pos, JSON.stringify(run.values)]);
   const gap = timerGap(run, run.pos, Date.now());
@@ -292,7 +335,7 @@ function Actions({ run, go, onFinished }: { run: Run; go: (by: 1 | -1) => void; 
   }
   if (!isPoint) return <div class="actions">{back}</div>;
   const check = run.checks[run.pos];
-  if (check) return <div class="actions">
+  if (check) return <div class="actions">{children}
     <button key={`${run.pos}:next`} class={`primary ${check.outOfRange ? 'danger' : 'confirmed'}`} aria-label="Dalej" onClick={() => go(1)}>Dalej
       <small>potwierdzono o {time(check.at)}{check.outOfRange && ', wartość poza zakresem'}</small></button>
     <div class="pair">{back}<button onClick={() => update((d) => { delete d.active!.checks[run.pos]; })} aria-label="Cofnij potwierdzenie">Cofnij</button></div>
@@ -300,7 +343,7 @@ function Actions({ run, go, onFinished }: { run: Run; go: (by: 1 | -1) => void; 
   const bad = outOfRange(run, run.pos);
   const stop = blocker(run, run.pos) ?? undefined;
   const note = gap && !stop && { none: 'bez stopera', running: 'stoper jeszcze odlicza', short: `stoper ${clock(gap.elapsed)} z ${clock(gap.min)}` }[gap.state];
-  return <div class="actions">
+  return <div class="actions">{children}
     {bad && override && <p class="warn">Wpisana wartość jest poza zakresem z listy. Potwierdzić mimo to?</p>}
     {bad && !override
       ? <button key={`${run.pos}:warn`} class="primary danger" onClick={() => setOverride(true)}>Wykonane</button>
@@ -309,7 +352,7 @@ function Actions({ run, go, onFinished }: { run: Run; go: (by: 1 | -1) => void; 
   </div>;
 }
 
-const chem = (s: string) => s.split(/(?<=O)(2)(?![\d.,])/).map((x, i) => (i % 2 ? <sub>{x}</sub> : x));
+const chem = (s: string) => s.split(/(?<=O)(2)(?!\d|[.,]\d)/).map((x, i) => (i % 2 ? <sub>{x}</sub> : x));
 
 function Gap({ children }: { children: ComponentChildren }) {
   return <p class="gap"><b>Nieokreślone w źródle.</b> {children}</p>;
@@ -373,7 +416,7 @@ function Timer({ run, point }: { run: Run; point: Point }) {
       {t?.interrupted && ', przerwany'}{t?.background && ', aplikacja była w tle'}</p>
     {running
       ? <button onClick={() => update((d) => stopTimer(d.active!, point.id, Date.now()))}>Stop</button>
-      : <button onClick={start}>{t ? 'Od nowa' : 'Start'}</button>}
+      : <button onClick={start}>{t ? 'Reset' : 'Start'}</button>}
   </section>;
 }
 
@@ -576,7 +619,8 @@ function History({ onBack, open }: { onBack: () => void; open: (id: string) => v
   </main>;
 }
 
-function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
+function Entry({ run, onBack, onReopen }: { run: Run; onBack: () => void; onReopen: () => void }) {
+  const [asking, setAsking] = useState(false);
   const left = missing(run);
   const notes = Object.entries(run.notes).filter(([, n]) => n.trim());
   const marks = POINTS.flatMap(({ point: p }) => [...(p.marks ?? []), ...(p.okMark ? [{ key: OK, label: p.okMark }] : [])]
@@ -594,6 +638,13 @@ function Entry({ run, onBack }: { run: Run; onBack: () => void }) {
       {run.header.scrubber && <Row k="Scrubber">{run.header.scrubber === 'new' ? SOURCE.scrubberNew : SOURCE.scrubberUsed}</Row>}
       <Row k="Potwierdzono">{toConfirm(run).length - left.length} z {toConfirm(run).length}</Row>
     </dl>
+    {asking
+      ? <section class="panel" role="alertdialog" aria-label="Wznowienie z historii">
+          <p>Masz już wstrzymaną listę. Trafi do historii jako niepełna, a ta zajmie jej miejsce.</p>
+          <button class="primary" onClick={onReopen}>Wznów tę listę</button>
+          <button onClick={() => setAsking(false)}>Anuluj</button>
+        </section>
+      : <button onClick={() => (db.active ? setAsking(true) : onReopen())}>Wznów tę listę</button>}
     {left.length > 0 && <p>Bez potwierdzenia: {left.map(posName).join(', ')}{!run.dive && '. Listę przerwano przed wyborem po kroku 14, kroków 15–20 nie rozpoczęto'}.</p>}
     {withoutFinal(run) && <p>Pominięto kroki 15–20: czynności kontrolne przed rozpoczęciem nurkowania.</p>}
     <Issues run={run} />

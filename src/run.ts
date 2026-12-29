@@ -28,6 +28,10 @@ export interface Run {
   /** Znaczniki aplikacji: `${punkt}:${klucz}`. Brak pola w listach ze starszej wersji. */
   marks?: Record<string, true>;
   notes: Record<string, string>;
+  /** Kroki, których okienko z podpunktami już się pokazało. Brak pola w listach ze starszej wersji. */
+  seen?: Record<number, true>;
+  /** Lista była już w historii i została z niej wznowiona. */
+  reopened?: true;
   timers: Record<string, TimerRec>;
   pauses: Pause[];
 }
@@ -179,6 +183,30 @@ export function finish(db: DB, now: number) {
   run.outcome = isComplete(run) ? 'finished' : 'aborted';
   db.history = [run, ...db.history].slice(0, HISTORY_LIMIT);
   db.active = null;
+}
+
+/** Wstrzymana lista znika na stałe, bez wpisu w historii. */
+export function discard(db: DB) { db.active = null; }
+/** Zakończona lista wraca z historii jako wstrzymana, z przerwą liczoną od jej zakończenia.
+ *  Lista, która była wstrzymana, trafia na jej miejsce jako niepełna. */
+export function reopen(db: DB, id: string, now: number) {
+  const run = db.history.find((r) => r.id === id);
+  if (!run) return;
+  removeEntry(db, id);
+  finish(db, now);
+  run.pauses.push({ from: Math.min(run.endedAt ?? now, now), pos: run.pos });
+  delete run.endedAt; delete run.outcome;
+  run.reopened = true;
+  db.active = run;
+}
+/** Okienko z podpunktami pokazuje się samo raz na listę, przy wejściu do kroku, który je ma. */
+export function introDue(run: Run): boolean {
+  const e = POINT_BY_ID.get(run.pos);
+  return !!e?.point.letter && !run.seen?.[e.step.n];
+}
+export function introSeen(run: Run) {
+  const e = POINT_BY_ID.get(run.pos);
+  if (e) (run.seen ??= {})[e.step.n] = true;
 }
 
 /** Czas wykorzystany i pozostały względem limitu nurka, w minutach. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADER_FIELDS, POINTS, POINT_BY_ID } from '../src/checklist';
 import { checkValue, extractNumbers, hm, parseNum } from '../src/numbers';
-import { OK, addPlace, blocker, confirm, decide, emptyDB, finish, goTo, isComplete, missing, move, newRun, openPause, pause, removeEntry, removePlace, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, withoutFinal, type Run } from '../src/run';
+import { OK, addPlace, blocker, confirm, decide, discard, emptyDB, finish, goTo, introDue, introSeen, isComplete, missing, move, newRun, openPause, pause, removeEntry, removePlace, reopen, resume, scrubber, sequence, setMark, setScrubber, setScrubberMax, setValue, skipped, shortPause, startTimer, stopTimer, timerGap, withoutFinal, type Run } from '../src/run';
 
 const fresh = () => newRun(0, '2026-12-27', { sensors: 3, name: '' });
 const field = (id: string, i = 0) => POINT_BY_ID.get(id)!.point.fields!(3)[i];
@@ -142,4 +142,43 @@ describe('przebieg', () => {
     for (let i = 1; i <= 23; i++) { db.active = newRun(i, '', db.settings); finish(db, i); }
     expect(db.history.length).toBe(20); expect(db.history[0].id).toBe('23'); expect(db.history[19].id).toBe('4');
   });
+});
+
+describe('usuwanie i wznawianie z historii', () => {
+  it('usunięta wstrzymana lista nie trafia do historii', () => {
+    const db = emptyDB(); db.active = fresh();
+    discard(db);
+    expect(db.active).toBeNull(); expect(db.history).toEqual([]);
+  });
+  it('zakończona lista wraca z potwierdzeniami i przerwą od zakończenia', () => {
+    const db = emptyDB(); db.active = fresh();
+    move(db.active, 1, 1); confirm(db.active, 2); goTo(db.active, '3A', 3);
+    finish(db, 100); reopen(db, '0', 500);
+    const r = db.active!;
+    expect(db.history).toEqual([]);
+    expect(r).toMatchObject({ pos: '3A', reopened: true, checks: { 1: { at: 2 } } });
+    expect(r.endedAt).toBeUndefined(); expect(r.outcome).toBeUndefined();
+    expect(openPause(r)).toEqual({ from: 100, pos: '3A' });
+    resume(r, 600); finish(db, 700);
+    expect(db.history.map((x) => [x.id, x.endedAt])).toEqual([['0', 700]]);
+  });
+  it('dotychczas wstrzymana lista trafia do historii i nic z niej nie wypada', () => {
+    const db = emptyDB();
+    db.history = Array.from({ length: 20 }, (_, i) => ({ ...fresh(), id: `h${i}`, endedAt: 1 }));
+    db.active = { ...fresh(), id: 'x' };
+    reopen(db, 'h19', 5);
+    expect(db.active!.id).toBe('h19'); expect(db.history).toHaveLength(20);
+    expect(db.history[0]).toMatchObject({ id: 'x', outcome: 'aborted' });
+    reopen(db, 'brak', 6); expect(db.active!.id).toBe('h19');
+  });
+});
+
+it('okienko kroku pokazuje się raz i tylko dla kroków z podpunktami', () => {
+  const r = fresh();
+  expect(introDue(r)).toBe(false);
+  goTo(r, '2', 1); expect(introDue(r)).toBe(false);
+  goTo(r, '3A', 1); expect(introDue(r)).toBe(true);
+  introSeen(r); expect(introDue(r)).toBe(false);
+  goTo(r, '3B', 1); expect(introDue(r)).toBe(false);
+  goTo(r, '5A', 1); expect(introDue(r)).toBe(true);
 });
